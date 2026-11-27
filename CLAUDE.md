@@ -55,6 +55,8 @@ ListenBrainz Weekly Exploration / LB Radio (motore Troi), Discover Weekly, Gnoos
 - **Niente API Spotify.** Dal 27/11/2024 le nuove app non possono più usare recommendations, audio features, audio analysis e related artists. Dal 2025–2026 la modalità sviluppatore è limitata a pochissimi utenti e l'accesso esteso è riservato alle aziende con un numero molto alto di utenti attivi. Per Spotify usiamo **solo link di ricerca**.
 - **Databricks Free Edition:** solo compute serverless, accesso a internet in uscita limitato, un solo SQL warehouse 2X-Small, massimo 5 task di job in parallelo, **solo uso non commerciale**. Lavoriamo su 12–24 mesi di dati, non sull'intera storia.
 - **Last.fm API:** gratuita per uso non commerciale (chiave API necessaria); per l'uso commerciale serve un accordo.
+- **BigQuery sandbox:** 10 GiB di storage **per tutta la vita dell'account** (cancellare non restituisce quota), 1 TiB di query al mese, tabelle che **scadono dopo 60 giorni**, niente DML né streaming. Ci carichiamo solo dati aggregati e facciamo sempre un *dry run* prima delle query pesanti. Il dataset pubblico `listenbrainz.listenbrainz.listen` non è più alimentato da agosto 2020 (PR #995 "Remove BigQuery!"): non usarlo come sorgente.
+- **Dump ListenBrainz (verificato a novembre 2026):** il dump Spark completo è un `.tar` non compresso da circa 245 GiB con circa 1.570 file Parquet. Non è descritto dalla documentazione ufficiale: questi fatti li abbiamo osservati sui dati. I file sono **tranche cronologiche consecutive**, ordinate per `listened_at` crescente, da circa 2,15 milioni di ascolti ciascuna. Quindi si scaricano con richieste HTTP Range **solo i file del periodo scelto**: 12 mesi ≈ 39 GB, 24 mesi ≈ 70 GB, misurati sul dump del 15/11/2026. Poiché l'ordinamento non è documentato, l'estrattore lo verifica su ogni file e si ferma se cambia. I dump completi escono il 1° e il 15° del mese e il server conserva solo gli ultimi due. Licenza CC0.
 - **MusicBrainz API:** rate limit basso (circa 1 richiesta/secondo, con User-Agent identificativo). Per l'autocompletamento usiamo un **indice locale precalcolato**.
 - **Privacy (GDPR):** salva il minimo indispensabile. Sessioni ed eventi legati a un id anonimo. Lo username (facoltativo) è l'unico dato personale nell'MVP.
 
@@ -62,20 +64,23 @@ ListenBrainz Weekly Exploration / LB Radio (motore Troi), Discover Weekly, Gnoos
 
 ## Architettura
 
-Flusso: **ListenBrainz/MusicBrainz → BigQuery (esplorazione + aggregazione) → Databricks (bronze/silver/gold, modello, valutazione) → dbt (tabelle finali testate) → Parquet su Hugging Face → app Streamlit con DuckDB**. Aggiornamento ogni 2 settimane (Databricks Jobs + GitHub Actions).
+Flusso: **dump ListenBrainz/MusicBrainz → estrattore DuckDB (download selettivo + aggregazione) → Parquet aggregato (fonte di verità) → Databricks (bronze/silver/gold, modello, valutazione) → dbt (tabelle finali testate) → Parquet su Hugging Face → app Streamlit con DuckDB**. In parallelo, il Parquet aggregato viene copiato in **BigQuery solo per l'EDA in SQL**. Aggiornamento ogni 2 settimane (Databricks Jobs + GitHub Actions).
+
+**Fonte di verità:** il Parquet aggregato prodotto dall'estrattore. BigQuery ne contiene una **copia**, che si può ricaricare in qualsiasi momento con uno script, per esempio quando le tabelle della sandbox scadono dopo 60 giorni. Nessun passaggio della pipeline legge da BigQuery.
 
 | # | Livello | Strumento | Ruolo |
 |---|---|---|---|
-| 1 | Sorgenti | Dump ListenBrainz (formato Spark, ultimi 12–24 mesi), dati MusicBrainz | Ascolti (CC0) e anagrafica artisti (MBID, tag, relazioni). Chiave di join: `artist_mbid`. Si scartano gli ascolti non associati a un MBID. |
-| 2 | Esplorazione | BigQuery (sandbox gratuita) + `google-cloud-bigquery` | EDA in SQL; aggrega in `user_id, artist_mbid, plays, first_listen, last_listen` ed esporta in Parquet. |
-| 3 | Elaborazione | Databricks Free Edition: PySpark, Delta Lake, Unity Catalog Volumes | Medallion: **bronze** (grezzo), **silver** (pulizia: bot, artisti con pochi ascoltatori, join MusicBrainz), **gold** (`artist_popularity`, `user_artist_matrix`). |
-| 4 | Modello | PySpark MLlib **ALS** (feedback implicito) + **MLflow** | Baseline di co-ascolto (PMI) vs ALS. Pesi `log(1 + plays)`. Vicini top 50–100 per artista (coseno). Ponti: artista intermedio B che massimizza sim(S,B)·sim(B,C). Backtest temporale. |
-| 5 | Trasformazioni | **dbt Core** + `dbt-databricks` | Modelli SQL silver → gold, test (`unique`, `not_null`, `accepted_values`, test personalizzati), `dbt docs`. Il ML resta in Python. |
-| 6 | Orchestrazione | **Databricks Jobs** + **GitHub Actions** | GHA: estrazione da BigQuery → upload nel Volume → avvio del job via API; CI con pytest. Job: bronze → silver → `dbt build` → modello → valutazione → export. |
-| 7 | Serving | Parquet su un **dataset Hugging Face** + **DuckDB** | `artist_neighbors`, `artist_popularity`, `artist_index`. L'app non chiama mai Databricks. |
-| 8 | App | **Streamlit Community Cloud** | UI del flusso; `recommend()` in Python puro e testato; feedback salvato in **Neon Postgres** (piano gratuito). |
-| 9 | API live | API ListenBrainz (senza autenticazione), API Last.fm (chiave) | Esclude gli artisti già ascoltati; ciclo chiuso dopo 4 settimane (script programmato in GHA). |
-| 10 | Qualità | GitHub, pytest, ruff, GitHub Actions | Repo pubblico, test, CI, README orientato al prodotto. |
+| 1 | Sorgenti | Dump ListenBrainz (formato Spark, ultimi 12–24 mesi), dati MusicBrainz | Ascolti (CC0) e anagrafica artisti (MBID, tag, generi, paese, relazioni). Chiave di join: `artist_mbid` (dalla colonna `artist_credit_mbids` del dump). Si scartano gli ascolti non associati a un MBID. |
+| 2 | Estrazione e aggregazione | Python + **DuckDB** in locale (`jobs/`), poi in GitHub Actions | Indicizza il tar remoto, trova con una ricerca binaria il primo file del periodo, scarica i Parquet uno alla volta con richieste Range, verifica l'ordinamento, aggrega in `user_id, artist_mbid, plays, first_listen, last_listen` e cancella il file grezzo. Produce il **Parquet aggregato (fonte di verità)** e un report di copertura (ascolti totali, con MBID, scartati). |
+| 3 | Esplorazione | BigQuery (sandbox gratuita) + `google-cloud-bigquery` | **Solo EDA in SQL** sulla tabella aggregata e sui metadati degli artisti. Le tabelle sono una copia caricata dal Parquet con `jobs/load_bigquery.py`, da rilanciare se scadono. Nessuna aggregazione dei dati grezzi qui. |
+| 4 | Elaborazione | Databricks Free Edition: PySpark, Delta Lake, Unity Catalog Volumes | Medallion: **bronze** (il Parquet aggregato così com'è), **silver** (pulizia: bot, artisti con pochi ascoltatori, join MusicBrainz), **gold** (`artist_popularity`, `user_artist_matrix`). |
+| 5 | Modello | PySpark MLlib **ALS** (feedback implicito) + **MLflow** | Baseline di co-ascolto (PMI) vs ALS. Pesi `log(1 + plays)`. Vicini top 50–100 per artista (coseno). Ponti: artista intermedio B che massimizza sim(S,B)·sim(B,C). Backtest temporale. |
+| 6 | Trasformazioni | **dbt Core** + `dbt-databricks` | Modelli SQL silver → gold, test (`unique`, `not_null`, `accepted_values`, test personalizzati), `dbt docs`. Il ML resta in Python. |
+| 7 | Orchestrazione | **Databricks Jobs** + **GitHub Actions** | GHA: estrattore DuckDB sul nuovo dump → upload del Parquet aggregato nel Volume → avvio del job via API (e ricarica opzionale della copia in BigQuery); CI con pytest. Job: bronze → silver → `dbt build` → modello → valutazione → export. |
+| 8 | Serving | Parquet su un **dataset Hugging Face** + **DuckDB** | `artist_neighbors`, `artist_popularity`, `artist_index`. L'app non chiama mai Databricks. |
+| 9 | App | **Streamlit Community Cloud** | UI del flusso; `recommend()` in Python puro e testato; feedback salvato in **Neon Postgres** (piano gratuito). |
+| 10 | API live | API ListenBrainz (senza autenticazione), API Last.fm (chiave) | Esclude gli artisti già ascoltati; ciclo chiuso dopo 4 settimane (script programmato in GHA). |
+| 11 | Qualità | GitHub, pytest, ruff, GitHub Actions | Repo pubblico, test, CI, README orientato al prodotto. |
 
 ### Logica di raccomandazione (`recommend()`)
 1. Candidati = vicini degli artisti di partenza secondo la distanza scelta: `near` = vicini diretti; `sideways` = un passaggio intermedio; `far` = due passaggi, purché la catena resti solida (soglia minima di similarità).
@@ -115,7 +120,7 @@ out-of-the-bubble/
 ├── pipelines/                # notebook/script Databricks (bronze, silver, model, export)
 ├── dbt/                      # progetto dbt (models/, tests/, macros/)
 ├── app/                      # Streamlit (UI) + core/ (recommend, bridges, data access)
-├── jobs/                     # script programmati (estrazione, outcome a 4 settimane)
+├── jobs/                     # script programmati (estrazione DuckDB, caricamento BigQuery, outcome a 4 settimane)
 ├── tests/                    # pytest
 └── .github/workflows/        # CI + pipeline programmata
 ```
@@ -130,15 +135,16 @@ Convenzioni: Python 3.11+, type hints, ruff per lint e formattazione, funzioni p
 Repo, `pyproject.toml`, ruff, pytest, CI di base, `.env.example`. Account: Google Cloud (sandbox BigQuery), Databricks Free Edition, Hugging Face, Neon, Last.fm API.
 ✅ *Fatto quando:* la CI passa su un test vuoto.
 
-**Fase 1 — Esplorazione (BigQuery)**
-Rispondi con numeri reali a:
-- quanti artisti hanno ≥20–30 ascoltatori distinti?
-- distribuzione della popolarità, cioè dove mettere le soglie `less_known` / `niche` / `hidden_gems`?
-- quanti utenti hanno un comportamento da bot?
-- che percentuale di ascolti ha un `artist_mbid`?
+**Fase 1 — Estrazione (DuckDB) ed esplorazione (BigQuery)**
+1. **Estrazione:** `jobs/extract_listens.py`, testato prima su 2–3 file e poi su tutto il periodo. Produce il Parquet aggregato `user_id, artist_mbid, plays, first_listen, last_listen` (fonte di verità) e il report di copertura.
+2. **Caricamento:** `jobs/load_bigquery.py` copia il Parquet aggregato e i metadati degli artisti in BigQuery. È idempotente, quindi si può rilanciare quando le tabelle scadono.
+3. **EDA in SQL su BigQuery**, con numeri reali per rispondere a:
+   - quanti artisti hanno ≥20–30 ascoltatori distinti?
+   - com'è distribuita la popolarità, cioè dove mettere le soglie `less_known` / `niche` / `hidden_gems`?
+   - quanti utenti hanno un comportamento da bot?
+   - che percentuale di ascolti ha un `artist_mbid`? Questa si calcola nell'estrattore, perché l'aggregato contiene solo ascolti con MBID.
 
-Produci la tabella aggregata in Parquet.
-✅ *Fatto quando:* c'è un notebook EDA con grafici e le soglie proposte, motivate.
+✅ *Fatto quando:* il Parquet aggregato esiste, la copia in BigQuery è caricata e c'è un notebook EDA con grafici e le soglie proposte, motivate.
 
 **Fase 2 — Pipeline (Databricks + dbt)**
 Bronze → silver → gold, test dbt verdi, `dbt docs` generato.
