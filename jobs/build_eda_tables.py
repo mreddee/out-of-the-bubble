@@ -55,9 +55,7 @@ def bigquery_logical_bytes(con: duckdb.DuckDBPyConnection, parquet: Path) -> int
         elif dtype == "VARCHAR":
             terms.append(f"sum(2 + strlen({col}))")
         elif dtype == "STRUCT(name VARCHAR, count BIGINT)[]":
-            terms.append(
-                f"sum(list_sum(list_transform({col}, lambda t: 2 + strlen(t.name) + 8)))"
-            )
+            terms.append(f"sum(list_sum(list_transform({col}, lambda t: 2 + strlen(t.name) + 8)))")
         else:
             raise ValueError(f"No BigQuery size rule for {name}: {dtype}")
     total = con.execute(
