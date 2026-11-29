@@ -5,11 +5,16 @@ description = "Discover lesser-known artists related to your taste, with an expl
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-dependencies = []
+dependencies = [
+    "duckdb>=2.0.1",
+    "pyarrow>=26.0.1",
+]
 
 [project.optional-dependencies]
 # Added phase by phase, only when needed.
-exploration = []
+exploration = [
+    "google-cloud-bigquery>=3.47.0",
+]
 app = []
 
 [dependency-groups]
@@ -42,4 +47,5 @@ select = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # so tests can import the jobs/ package
 addopts = "-ra"
