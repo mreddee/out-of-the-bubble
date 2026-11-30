@@ -1,0 +1,22 @@
+version: 2
+
+models:
+  - name: int_users
+    description: >
+      One row per user with the bot signals and `is_bot`: average listens per active day above
+      `bot_max_avg_listens_per_day`, or more than `bot_max_share_rapid` of listens less than
+      30 s after the previous one (with at least `bot_min_listens_for_rapid` listens).
+    columns:
+      - name: user_id
+        data_tests: [unique, not_null]
+      - name: is_bot
+        data_tests: [not_null]
+
+  - name: int_artist_listeners
+    description: Distinct listeners and plays per artist, excluding and including bots.
+    columns:
+      - name: artist_mbid
+        data_tests: [unique, not_null]
+      - name: listeners
+        description: Distinct non-bot listeners in the window.
+        data_tests: [not_null]

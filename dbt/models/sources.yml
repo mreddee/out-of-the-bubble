@@ -1,0 +1,14 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: Extractor output loaded as-is by pipelines/bronze.py.
+    database: workspace
+    schema: out_of_the_bubble_bronze
+    tables:
+      - name: user_artist_listens
+        description: One row per user x artist over the window (listens with an artist MBID).
+      - name: user_activity
+        description: One row per user, all listens in the window (bot signals).
+      - name: artist_metadata
+        description: MusicBrainz artist metadata (JSON dump, CC0).

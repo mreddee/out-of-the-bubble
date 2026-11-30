@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: stg_user_artist_listens
+    description: User x artist plays over the window, as extracted.
+    columns:
+      - name: user_id
+        data_tests: [not_null]
+      - name: artist_mbid
+        data_tests: [not_null]
+      - name: plays
+        data_tests: [not_null]
+
+  - name: stg_user_activity
+    description: Per-user activity over the window (all listens, with or without MBID).
+    columns:
+      - name: user_id
+        data_tests: [unique, not_null]
+      - name: active_days
+        data_tests: [not_null]
+
+  - name: stg_artist_metadata
+    description: MusicBrainz artist metadata with the top genre / tag extracted.
+    columns:
+      - name: artist_mbid
+        data_tests: [unique, not_null]

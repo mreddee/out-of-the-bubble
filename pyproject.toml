@@ -20,6 +20,10 @@ exploration = [
     "pandas>=3.1.1",
 ]
 app = []
+pipeline = [
+    "databricks-sdk>=0.157.0",
+    "dbt-databricks>=1.13.1",
+]
 
 [dependency-groups]
 dev = [

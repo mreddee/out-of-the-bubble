@@ -1,0 +1,33 @@
+name: out_of_the_bubble
+version: "1.0.0"
+profile: out_of_the_bubble
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target", "dbt_packages"]
+
+# Thresholds decided in the Phase 1 EDA (exploration/01_phase1_eda.ipynb, CLAUDE.md).
+vars:
+  bot_max_avg_listens_per_day: 300  # avg listens per active day above this -> bot
+  bot_max_share_rapid: 0.5          # share of listens < 30 s after the previous one
+  bot_min_listens_for_rapid: 100    # the rapid-share rule needs at least this many listens
+  min_listeners: 20                 # below this, similarities are not reliable
+  tier_niche_min: 50
+  tier_less_known_min: 200
+  tier_mainstream_min: 1000
+
+models:
+  out_of_the_bubble:
+    staging:
+      +materialized: view
+      +schema: silver
+    intermediate:
+      +materialized: table
+      +schema: silver
+    marts:
+      +materialized: table
+      +schema: gold
+
+flags:
+  send_anonymous_usage_stats: false

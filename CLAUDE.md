@@ -167,7 +167,12 @@ Repo, `pyproject.toml`, ruff, pytest, CI di base, `.env.example`. Account: Googl
 
 **Fase 2 — Pipeline (Databricks + dbt)**
 Bronze → silver → gold, test dbt verdi, `dbt docs` generato.
-✅ *Fatto quando:* le tabelle gold esistono e i test passano.
+✅ *Fatto quando:* le tabelle gold esistono e i test passano. **Completata il 30/11/2026.** I passaggi e i comandi:
+1. `jobs/upload_to_volume.py --snapshot <AAAAMMGG>_24m` carica i file nel Volume `workspace.out_of_the_bubble.landing/<snapshot>/`.
+2. `jobs/run_databricks.py pipelines/bronze.py -- --snapshot …` crea, con un job serverless in PySpark, lo schema `out_of_the_bubble_bronze`.
+3. `dbt build --project-dir dbt --profiles-dir dbt` crea gli schemi `out_of_the_bubble_silver` (viste `stg_*`, `int_users` con `is_bot`, `int_artist_listeners`) e `out_of_the_bubble_gold` (`artist_popularity` con `tier` e `is_recommendable`, `user_artist_matrix` con `weight = ln(1 + plays)`).
+
+Le soglie sono nelle `vars` di `dbt/dbt_project.yml`. Risultato: 177.230 artisti suggeribili; la matrice ha 43,5 milioni di coppie, 87.373 utenti e 185.055 artisti.
 
 **Fase 3 — Modello e valutazione**
 Baseline PMI, ALS, vicini, ponti, backtest con le metriche offline su MLflow.

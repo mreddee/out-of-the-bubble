@@ -1,0 +1,42 @@
+version: 2
+
+models:
+  - name: artist_popularity
+    description: >
+      One row per artist with non-bot distinct listeners, popularity tier and MusicBrainz
+      metadata. `is_recommendable` is true for hidden_gems, niche and less_known.
+    columns:
+      - name: artist_mbid
+        data_tests: [unique, not_null]
+      - name: listeners
+        data_tests: [not_null]
+      - name: tier
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [mainstream, less_known, niche, hidden_gems, too_few_listeners]
+      - name: is_recommendable
+        data_tests: [not_null]
+
+  - name: user_artist_matrix
+    description: >
+      Model input: non-bot users x artists with at least `min_listeners` listeners, with
+      implicit-feedback weight ln(1 + plays).
+    columns:
+      - name: user_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_users')
+                field: user_id
+      - name: artist_mbid
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('artist_popularity')
+                field: artist_mbid
+      - name: weight
+        data_tests: [not_null]

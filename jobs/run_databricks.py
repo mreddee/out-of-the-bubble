@@ -1,0 +1,88 @@
+"""Run a PySpark script from ``pipelines/`` as a one-off serverless job on Databricks.
+
+Uploads the script to the workspace (``/Workspace/Users/<me>/out_of_the_bubble/pipelines/``),
+submits a one-time run on serverless compute, waits for it and prints the result. Phase 6 will
+replace this with a scheduled Databricks Job; this is the manual equivalent.
+
+Usage::
+
+    uv run --env-file .env --extra pipeline python -m jobs.run_databricks pipelines/bronze.py \\
+        -- --snapshot 20261115_24m
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import time
+from datetime import timedelta
+from pathlib import Path
+
+ENVIRONMENT_VERSION = "4"  # serverless environment (Python and library versions)
+
+
+def workspace_dir(user_name: str) -> str:
+    return f"/Workspace/Users/{user_name}/out_of_the_bubble/pipelines"
+
+
+def run(script: Path, params: list[str], timeout_minutes: int) -> None:
+    from databricks.sdk import WorkspaceClient
+    from databricks.sdk.service import compute, jobs, workspace
+
+    w = WorkspaceClient()
+    target_dir = workspace_dir(w.current_user.me().user_name)
+    target = f"{target_dir}/{script.name}"
+    w.workspace.mkdirs(target_dir)
+    w.workspace.upload(
+        target,
+        io.BytesIO(script.read_bytes()),
+        format=workspace.ImportFormat.AUTO,
+        overwrite=True,
+    )
+    started = time.monotonic()
+    waiter = w.jobs.submit(
+        run_name=f"oob-{script.stem}",
+        tasks=[
+            jobs.SubmitTask(
+                task_key=script.stem,
+                spark_python_task=jobs.SparkPythonTask(python_file=target, parameters=params),
+                environment_key="default",
+            )
+        ],
+        environments=[
+            jobs.JobEnvironment(
+                environment_key="default",
+                spec=compute.Environment(environment_version=ENVIRONMENT_VERSION),
+            )
+        ],
+    )
+    print(f"Submitted run {waiter.run_id}; waiting (up to {timeout_minutes} min)...")
+    result = waiter.result(timeout=timedelta(minutes=timeout_minutes))
+    state = result.state
+    print(
+        f"Run {result.run_id}: {state.life_cycle_state.value} / "
+        f"{state.result_state.value if state.result_state else '-'} "
+        f"in {time.monotonic() - started:.0f} s"
+    )
+    for task in result.tasks or []:
+        output = w.jobs.get_run_output(task.run_id)
+        if output.logs:
+            print(output.logs[-4000:])
+        if output.error:
+            print("ERROR:", output.error)
+            print(output.error_trace or "")
+    if not state.result_state or state.result_state.value != "SUCCESS":
+        raise SystemExit(1)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run a pipelines/ script on Databricks")
+    parser.add_argument("script", type=Path)
+    parser.add_argument("params", nargs="*", help="arguments for the script (after --)")
+    parser.add_argument("--timeout-minutes", type=int, default=60)
+    args = parser.parse_args()
+    run(args.script, args.params, args.timeout_minutes)
+
+
+if __name__ == "__main__":
+    main()
