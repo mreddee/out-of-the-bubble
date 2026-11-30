@@ -14,6 +14,10 @@ dependencies = [
 # Added phase by phase, only when needed.
 exploration = [
     "google-cloud-bigquery>=3.47.0",
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "nbconvert>=7.17.2",
+    "pandas>=3.1.1",
 ]
 app = []
 

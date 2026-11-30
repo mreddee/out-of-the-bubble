@@ -73,7 +73,7 @@ Flusso: **dump ListenBrainz/MusicBrainz → estrattore DuckDB (download selettiv
 | 1 | Sorgenti | Dump ListenBrainz (formato Spark, ultimi 12–24 mesi), dati MusicBrainz | Ascolti (CC0) e anagrafica artisti (MBID, tag, generi, paese, relazioni). Chiave di join: `artist_mbid` (dalla colonna `artist_credit_mbids` del dump). Si scartano gli ascolti non associati a un MBID. |
 | 2 | Estrazione e aggregazione | Python + **DuckDB** in locale (`jobs/`), poi in GitHub Actions | Indicizza il tar remoto, trova con una ricerca binaria il primo file del periodo, scarica i Parquet uno alla volta con richieste Range, verifica l'ordinamento, aggrega in `user_id, artist_mbid, plays, first_listen, last_listen` e cancella il file grezzo. Produce il **Parquet aggregato (fonte di verità)**, `user_activity` (una riga per utente: ascolti, giorni attivi, massimo di ascolti in un giorno, ascolti a meno di 30 s dal precedente, per il filtro bot) e un report di copertura (ascolti totali, con MBID, scartati). |
 | 3 | Esplorazione | BigQuery (sandbox gratuita) + `google-cloud-bigquery` | **Solo EDA in SQL** su tabelle derivate piccole: `artist_stats` (una riga per artista), `user_activity`, un campione del 5% degli utenti (scelto con `hash(user_id)`, quindi deterministico) e i metadati degli artisti. Le genera `jobs/build_eda_tables.py` (DuckDB) e le carica `jobs/load_bigquery.py`, che stampa i byte logici prima di caricare. Nessuna aggregazione dei dati grezzi qui. |
-| 4 | Elaborazione | Databricks Free Edition: PySpark, Delta Lake, Unity Catalog Volumes | Medallion: **bronze** (il Parquet aggregato così com'è), **silver** (pulizia: bot, artisti con pochi ascoltatori, join MusicBrainz), **gold** (`artist_popularity`, `user_artist_matrix`). |
+| 4 | Elaborazione | Databricks Free Edition: PySpark, Delta Lake, Unity Catalog Volumes | Medallion: **bronze** (il Parquet aggregato così com'è), **silver** (pulizia: bot **segnalati con `is_bot`, non cancellati**; artisti con meno di 20 ascoltatori; join MusicBrainz), **gold** (`artist_popularity`, `user_artist_matrix`). |
 | 5 | Modello | PySpark MLlib **ALS** (feedback implicito) + **MLflow** | Baseline di co-ascolto (PMI) vs ALS. Pesi `log(1 + plays)`. Vicini top 50–100 per artista (coseno). Ponti: artista intermedio B che massimizza sim(S,B)·sim(B,C). Backtest temporale. |
 | 6 | Trasformazioni | **dbt Core** + `dbt-databricks` | Modelli SQL silver → gold, test (`unique`, `not_null`, `accepted_values`, test personalizzati), `dbt docs`. Il ML resta in Python. |
 | 7 | Orchestrazione | **Databricks Jobs** + **GitHub Actions** | GHA: estrattore DuckDB sul nuovo dump → upload del Parquet aggregato nel Volume → avvio del job via API (e ricarica opzionale della copia in BigQuery); CI con pytest. Job: bronze → silver → `dbt build` → modello → valutazione → export. |
@@ -84,12 +84,31 @@ Flusso: **dump ListenBrainz/MusicBrainz → estrattore DuckDB (download selettiv
 
 ### Logica di raccomandazione (`recommend()`)
 1. Candidati = vicini degli artisti di partenza secondo la distanza scelta: `near` = vicini diretti; `sideways` = un passaggio intermedio; `far` = due passaggi, purché la catena resti solida (soglia minima di similarità).
-2. Filtro per fascia di popolarità (soglie decise dall'EDA, **non** inventate).
+2. Filtro per fascia di popolarità, con le soglie decise dall'EDA (vedi sotto).
 3. Esclusione degli artisti di partenza e, se c'è lo username, di quelli già ascoltati.
 4. Punteggio = aggregazione delle similarità verso i vari artisti di partenza.
 5. Diversificazione (es. MMR) per evitare 8 artisti dello stesso micro-genere.
 6. Spiegazione del ponte generata dai dati (artista di partenza, artista intermedio, similarità).
 7. Funzione **deterministica** a parità di input (seed fisso), facile da testare.
+
+### Decisioni dell'EDA (Fase 1, approvate il 30/11/2026)
+Fonte: `exploration/01_phase1_eda.ipynb`, dump del 15/11/2026, 24 mesi, 89.478 utenti, 938.997 artisti.
+
+- **Fasce di notorietà**, intese come fasce separate tra cui l'utente sceglie. Si contano gli **ascoltatori distinti** in 24 mesi, calcolati senza i bot, **mai gli ascolti**:
+
+  | fascia | ascoltatori | artisti (prima del filtro bot) |
+  |---|---|---:|
+  | mainstream, mai suggerito | ≥ 1.000 | ~8.000 (lo 0,9% degli artisti, ~73% degli ascolti) |
+  | `less_known` | 200–999 | ~32.000 |
+  | `niche` | 50–199 | ~68.000 |
+  | `hidden_gems` | 20–49 | ~81.000 |
+  | escluso | < 20 | ~750.000 (similarità non affidabili) |
+
+  Le soglie sono numeri assoluti, legati a circa 89.000 utenti. Se la base di utenti cresce molto vanno riscalate, per esempio come quota degli utenti attivi. Nell'app il numero di ascoltatori si mostra come indicativo: gli utenti di ListenBrainz non sono un campione rappresentativo della popolazione.
+- **Bot:** `is_bot` vale vero se `listens / active_days > 300` oppure se `share_rapid > 0.5` con almeno 100 ascolti. Segnala circa 1.380 utenti (1,5%), che producono circa il 28% degli ascolti. Il picco di un singolo giorno da solo non basta: chi ha un giorno sopra i 1.000 ascolti ma una media normale ha probabilmente importato la cronologia, e si tiene. **I bot si conservano** nel silver con il flag: sono esclusi dal modello e dal conteggio degli ascoltatori, ma restano disponibili per analisi future.
+- **Ascolti molto squilibrati:** BTS da solo raccoglie il 10,5% di tutti gli ascolti, e i membri solisti occupano quasi tutto il resto della top 10. Dal 91% al 98% di questi ascolti viene da bot, le "streaming farm" dei fan del K-pop. Le soglie si basano quindi solo sugli ascoltatori, e il peso `log(1 + plays)` è obbligatorio. Nel silver si può valutare anche un tetto agli ascolti per coppia utente × artista.
+- **Generi nella coda lunga:** solo il 24,5% degli `hidden_gems` e il 34,5% dei `niche` hanno un genere su MusicBrainz. L'etichetta di genere mostrata nell'app va dedotta dai vicini quando manca, e la diversificazione (MMR) usa gli embedding, non i generi.
+- **Copertura:** l'85,1% degli ascolti ha un `artist_mbid`.
 
 ---
 
@@ -144,7 +163,7 @@ Repo, `pyproject.toml`, ruff, pytest, CI di base, `.env.example`. Account: Googl
    - quanti utenti hanno un comportamento da bot?
    - che percentuale di ascolti ha un `artist_mbid`? Questa si calcola nell'estrattore, perché l'aggregato contiene solo ascolti con MBID.
 
-✅ *Fatto quando:* i Parquet dell'estrattore esistono, le tabelle derivate sono caricate in BigQuery e c'è un notebook EDA con grafici e le soglie proposte, motivate.
+✅ *Fatto quando:* i Parquet dell'estrattore esistono, le tabelle derivate sono caricate in BigQuery e c'è un notebook EDA con grafici e le soglie proposte, motivate. **Completata il 30/11/2026.** Le tabelle in BigQuery scadono il 28/01/2027 e si ricaricano con `jobs/load_bigquery.py --yes`.
 
 **Fase 2 — Pipeline (Databricks + dbt)**
 Bronze → silver → gold, test dbt verdi, `dbt docs` generato.
