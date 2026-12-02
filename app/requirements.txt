@@ -86,7 +86,7 @@ psycopg==3.3.9
     # via out-of-the-bubble
 psycopg-binary==3.3.9 ; implementation_name != 'pypy'
     # via psycopg
-pyarrow==26.0.1
+pyarrow==24.0.0
     # via
     #   out-of-the-bubble
     #   streamlit

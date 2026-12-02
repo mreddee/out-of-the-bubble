@@ -11,6 +11,7 @@ Run locally::
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from pathlib import Path
@@ -66,6 +67,7 @@ def secret(name: str) -> str | None:
 
 @st.cache_resource(show_spinner="Loading the artist map (first visit only)…")
 def load_data() -> ServingData:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s", force=True)
     local = os.environ.get("OOB_DATA_DIR")
     if local:
         return ServingData.from_folder(Path(local), snapshot=f"local:{Path(local).name}")

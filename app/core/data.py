@@ -9,6 +9,9 @@ Files come from the public Hugging Face dataset (``HF_DATASET_REPO``) or from a 
 
 from __future__ import annotations
 
+import logging
+import sys
+import time
 import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -17,6 +20,17 @@ from pathlib import Path
 from app.core.recommend import ArtistInfo
 
 TABLES = ("artist_index", "artist_popularity", "artist_neighbors")
+log = logging.getLogger("out_of_the_bubble.data")
+_started = time.monotonic()
+
+
+def _usage() -> str:
+    """Elapsed time and peak memory, for the deployment logs."""
+    import resource
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    peak_mb = peak / 1e6 if sys.platform == "darwin" else peak / 1e3  # bytes on macOS, KB on Linux
+    return f"[t+{time.monotonic() - _started:.1f}s, peak RSS {peak_mb:.0f} MB]"
 
 
 def fold(text: str) -> str:
@@ -38,10 +52,15 @@ class ServingData:
     def from_folder(cls, folder: Path, snapshot: str) -> ServingData:
         import numpy as np
         import pyarrow as pa
-        import pyarrow.compute as pc
         import pyarrow.parquet as pq
 
-        index = pq.read_table(folder / "artist_index.parquet").to_pydict()
+        # The system allocator returns freed memory to the OS (mimalloc keeps it) and avoids
+        # apache/arrow#50471 on Streamlit's short-lived script threads.
+        pa.set_memory_pool(pa.system_memory_pool())
+        index = pq.read_table(
+            folder / "artist_index.parquet",
+            columns=["artist_id", "artist_mbid", "name", "listeners", "disambiguation"],
+        ).to_pydict()
         popularity = pq.read_table(folder / "artist_popularity.parquet")
         pop = {
             a: (t, g, c)
@@ -67,32 +86,40 @@ class ServingData:
             tier, genre, country = pop[a]
             artists[a] = ArtistInfo(a, mbid, name, listeners, tier, genre, country, disambiguation)
 
-        neighbors = pq.read_table(
-            folder / "artist_neighbors.parquet", columns=["artist_id", "neighbor_id", "similarity"]
-        )
-        known = pa.array(sorted(artists), pa.int32())
-        neighbors = neighbors.filter(
-            pc.and_(
-                pc.is_in(neighbors.column("artist_id"), value_set=known),
-                pc.is_in(neighbors.column("neighbor_id"), value_set=known),
+        # Memory matters (Community Cloud guarantees ~690 MB): read the 11 M rows in batches
+        # straight into numpy, never holding a second full copy as an Arrow table.
+        parquet = pq.ParquetFile(folder / "artist_neighbors.parquet")
+        n = parquet.metadata.num_rows
+        source = np.empty(n, dtype=np.int32)
+        neighbor_ids = np.empty(n, dtype=np.int32)
+        similarities = np.empty(n, dtype=np.float32)
+        at = 0
+        columns = ["artist_id", "neighbor_id", "similarity"]
+        for batch in parquet.iter_batches(batch_size=500_000, columns=columns):
+            k = batch.num_rows
+            source[at : at + k] = batch.column("artist_id").to_numpy()
+            neighbor_ids[at : at + k] = batch.column("neighbor_id").to_numpy()
+            similarities[at : at + k] = batch.column("similarity").to_numpy()
+            at += k
+        if source.size and not bool(np.all(source[:-1] <= source[1:])):
+            order = np.argsort(source, kind="stable")  # the export is sorted; this is a fallback
+            source, neighbor_ids, similarities = (
+                source[order],
+                neighbor_ids[order],
+                similarities[order],
             )
-        )
-        order = pc.sort_indices(
-            neighbors, sort_keys=[("artist_id", "ascending"), ("similarity", "descending")]
-        )
-        neighbors = neighbors.take(order)
-        source = neighbors.column("artist_id").to_numpy()
-        counts = np.bincount(source, minlength=max(artists) + 1)
-        offsets = np.concatenate([[0], np.cumsum(counts)]).astype(np.int64)
+        size = max(int(source.max(initial=0)), max(artists, default=0)) + 1
+        offsets = np.concatenate([[0], np.cumsum(np.bincount(source, minlength=size))])
+        del source
         search_keys = sorted(
             ((fold(info.name), a) for a, info in artists.items()),
             key=lambda kv: (-artists[kv[1]].listeners, kv[1]),
         )
         return cls(
             artists=artists,
-            offsets=offsets,
-            neighbor_ids=neighbors.column("neighbor_id").to_numpy(),
-            similarities=neighbors.column("similarity").to_numpy(),
+            offsets=offsets.astype(np.int64),
+            neighbor_ids=neighbor_ids,
+            similarities=similarities,
             search_keys=search_keys,
             snapshot=snapshot,
         )
@@ -101,14 +128,19 @@ class ServingData:
     def from_hub(cls, repo_id: str, revision: str = "main") -> ServingData:
         from huggingface_hub import HfApi, hf_hub_download
 
+        # Pin one commit so the three files always belong to the same snapshot.
+        sha = HfApi().dataset_info(repo_id, revision=revision).sha or revision
+        log.info("dataset %s at %s", repo_id, sha[:8])
         folder = None
         for table in TABLES:
-            path = hf_hub_download(
-                repo_id, f"{table}.parquet", repo_type="dataset", revision=revision
-            )
+            path = hf_hub_download(repo_id, f"{table}.parquet", repo_type="dataset", revision=sha)
             folder = Path(path).parent
-        sha = HfApi().dataset_info(repo_id, revision=revision).sha or revision
-        return cls.from_folder(folder, snapshot=f"hf:{sha[:8]}")
+            log.info("downloaded %s (%.1f MB) %s", table, Path(path).stat().st_size / 1e6, _usage())
+        data = cls.from_folder(folder, snapshot=f"hf:{sha[:8]}")
+        log.info(
+            "loaded %d artists, %d links %s", len(data.artists), len(data.neighbor_ids), _usage()
+        )
+        return data
 
     def neighbors_of(self, ids: Iterable[int]) -> Mapping[int, Mapping[int, float]]:
         out: dict[int, dict[int, float]] = {}
@@ -116,13 +148,15 @@ class ServingData:
         for a in ids:
             if 0 <= a < last:
                 lo, hi = self.offsets[a], self.offsets[a + 1]
-                out[a] = dict(
-                    zip(
+                out[a] = {
+                    n: s
+                    for n, s in zip(
                         self.neighbor_ids[lo:hi].tolist(),
                         self.similarities[lo:hi].tolist(),
                         strict=True,
                     )
-                )
+                    if n in self.artists  # artists without a name are never shown
+                }
         return out
 
     def search(self, query: str, limit: int = 10) -> list[ArtistInfo]:

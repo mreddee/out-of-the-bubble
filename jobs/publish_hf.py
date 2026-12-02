@@ -22,6 +22,7 @@ from pathlib import Path
 log = logging.getLogger("publish_hf")
 
 VOLUME_ROOT = "/Volumes/workspace/out_of_the_bubble/serving"
+ROW_GROUP_ROWS = 500_000
 SCHEMAS: dict[str, dict[str, str]] = {
     "artist_index": {
         "artist_id": "int32",
@@ -157,6 +158,10 @@ def publish(snapshot: str, data_dir: Path, dry_run: bool) -> None:
     paths = download(snapshot, data_dir / "serving" / snapshot)
     rows = {}
     for name, path in paths.items():
+        # Spark writes one huge row group; small row groups let the app read in batches.
+        table = pq.read_table(path)
+        pq.write_table(table, path, compression="zstd", row_group_size=ROW_GROUP_ROWS)
+        del table
         validate(name, pq.read_schema(path))
         rows[name] = pq.ParquetFile(path).metadata.num_rows
         log.info("%s: %s rows, schema OK", name, f"{rows[name]:,}")

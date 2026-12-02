@@ -35,7 +35,7 @@ BEAM = 30  # neighbors followed from each intermediate artist
 MMR_LAMBDA = 0.7  # 1.0 = pure relevance, 0.0 = pure diversity
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ArtistInfo:
     artist_id: int
     mbid: str
