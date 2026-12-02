@@ -13,6 +13,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import time
 from datetime import timedelta
@@ -27,18 +28,21 @@ def workspace_dir(user_name: str) -> str:
 
 def run(script: Path, params: list[str], timeout_minutes: int) -> None:
     from databricks.sdk import WorkspaceClient
+    from databricks.sdk.errors import OperationFailed
     from databricks.sdk.service import compute, jobs, workspace
 
     w = WorkspaceClient()
     target_dir = workspace_dir(w.current_user.me().user_name)
     target = f"{target_dir}/{script.name}"
     w.workspace.mkdirs(target_dir)
-    w.workspace.upload(
-        target,
-        io.BytesIO(script.read_bytes()),
-        format=workspace.ImportFormat.AUTO,
-        overwrite=True,
-    )
+    # Upload the script and its sibling modules, so scripts can share code (e.g. common.py).
+    for source in sorted({script, *script.parent.glob("*.py")}):
+        w.workspace.upload(
+            f"{target_dir}/{source.name}",
+            io.BytesIO(source.read_bytes()),
+            format=workspace.ImportFormat.AUTO,
+            overwrite=True,
+        )
     started = time.monotonic()
     waiter = w.jobs.submit(
         run_name=f"oob-{script.stem}",
@@ -56,18 +60,31 @@ def run(script: Path, params: list[str], timeout_minutes: int) -> None:
             )
         ],
     )
-    print(f"Submitted run {waiter.run_id}; waiting (up to {timeout_minutes} min)...")
-    result = waiter.result(timeout=timedelta(minutes=timeout_minutes))
+    print(f"Submitted run {waiter.run_id}; waiting (up to {timeout_minutes} min)...", flush=True)
+    with contextlib.suppress(OperationFailed):  # failed runs are reported below, with the error
+        waiter.result(timeout=timedelta(minutes=timeout_minutes))
+    report(w, waiter.run_id, started)
+
+
+def report(w, run_id: int, started: float | None = None) -> None:
+    """Print the state, the filtered logs and any error of a run; exit 1 unless it succeeded."""
+    result = w.jobs.get_run(run_id)
     state = result.state
+    elapsed = f" in {time.monotonic() - started:.0f} s" if started else ""
     print(
         f"Run {result.run_id}: {state.life_cycle_state.value} / "
-        f"{state.result_state.value if state.result_state else '-'} "
-        f"in {time.monotonic() - started:.0f} s"
+        f"{state.result_state.value if state.result_state else '-'}{elapsed}"
     )
     for task in result.tasks or []:
         output = w.jobs.get_run_output(task.run_id)
         if output.logs:
-            print(output.logs[-4000:])
+            # keep only our own prints: drop Spark Connect JSON log lines and blank lines
+            lines = [
+                line
+                for line in output.logs.splitlines()
+                if line.strip() and not line.startswith('{"ts"') and "warnings.warn" not in line
+            ]
+            print("\n".join(lines[-80:]))
         if output.error:
             print("ERROR:", output.error)
             print(output.error_trace or "")

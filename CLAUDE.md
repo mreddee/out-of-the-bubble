@@ -74,7 +74,7 @@ Flusso: **dump ListenBrainz/MusicBrainz → estrattore DuckDB (download selettiv
 | 2 | Estrazione e aggregazione | Python + **DuckDB** in locale (`jobs/`), poi in GitHub Actions | Indicizza il tar remoto, trova con una ricerca binaria il primo file del periodo, scarica i Parquet uno alla volta con richieste Range, verifica l'ordinamento, aggrega in `user_id, artist_mbid, plays, first_listen, last_listen` e cancella il file grezzo. Produce il **Parquet aggregato (fonte di verità)**, `user_activity` (una riga per utente: ascolti, giorni attivi, massimo di ascolti in un giorno, ascolti a meno di 30 s dal precedente, per il filtro bot) e un report di copertura (ascolti totali, con MBID, scartati). |
 | 3 | Esplorazione | BigQuery (sandbox gratuita) + `google-cloud-bigquery` | **Solo EDA in SQL** su tabelle derivate piccole: `artist_stats` (una riga per artista), `user_activity`, un campione del 5% degli utenti (scelto con `hash(user_id)`, quindi deterministico) e i metadati degli artisti. Le genera `jobs/build_eda_tables.py` (DuckDB) e le carica `jobs/load_bigquery.py`, che stampa i byte logici prima di caricare. Nessuna aggregazione dei dati grezzi qui. |
 | 4 | Elaborazione | Databricks Free Edition: PySpark, Delta Lake, Unity Catalog Volumes | Medallion: **bronze** (il Parquet aggregato così com'è), **silver** (pulizia: bot **segnalati con `is_bot`, non cancellati**; artisti con meno di 20 ascoltatori; join MusicBrainz), **gold** (`artist_popularity`, `user_artist_matrix`). |
-| 5 | Modello | PySpark MLlib **ALS** (feedback implicito) + **MLflow** | Baseline di co-ascolto (PMI) vs ALS. Pesi `log(1 + plays)`. Vicini top 50–100 per artista (coseno). Ponti: artista intermedio B che massimizza sim(S,B)·sim(B,C). Backtest temporale. |
+| 5 | Modello | PySpark + MLlib **ALS** (feedback implicito) + **MLflow** | Baseline di co-ascolto (NPMI) vs ALS. Pesi `ln(1 + plays)`. Vicini top 100 per artista. Ponti: artista intermedio B che massimizza sim(S,B)·sim(B,C). Backtest temporale. **Nell'MVP i vicini sono quelli NPMI** (vedi le decisioni della Fase 3); gli embedding di ALS servono alla diversificazione MMR. |
 | 6 | Trasformazioni | **dbt Core** + `dbt-databricks` | Modelli SQL silver → gold, test (`unique`, `not_null`, `accepted_values`, test personalizzati), `dbt docs`. Il ML resta in Python. |
 | 7 | Orchestrazione | **Databricks Jobs** + **GitHub Actions** | GHA: estrattore DuckDB sul nuovo dump → upload del Parquet aggregato nel Volume → avvio del job via API (e ricarica opzionale della copia in BigQuery); CI con pytest. Job: bronze → silver → `dbt build` → modello → valutazione → export. |
 | 8 | Serving | Parquet su un **dataset Hugging Face** + **DuckDB** | `artist_neighbors`, `artist_popularity`, `artist_index`. L'app non chiama mai Databricks. |
@@ -176,7 +176,24 @@ Le soglie sono nelle `vars` di `dbt/dbt_project.yml`. Risultato: 177.230 artisti
 
 **Fase 3 — Modello e valutazione**
 Baseline PMI, ALS, vicini, ponti, backtest con le metriche offline su MLflow.
-✅ *Fatto quando:* c'è un confronto documentato ALS vs baseline e le tabelle `artist_neighbors` esportate.
+✅ *Fatto quando:* c'è un confronto documentato ALS vs baseline e le tabelle `artist_neighbors` esportate. **Completata il 02/12/2026**, con il confronto in `exploration/02_phase3_model_comparison.ipynb`.
+
+*Decisioni della Fase 3 (approvate il 02/12/2026):*
+- **Protocollo:**
+  - split temporale al 15/08/2026: le scoperte successive alla data fanno da test;
+  - 5.000 utenti di valutazione;
+  - i 5 artisti più ascoltati nel train come artisti di partenza;
+  - solo le fasce suggeribili;
+  - metriche con k = 8 e k = 50, per fascia.
+  - Il codice è in `pipelines/common.py`, i run nell'esperimento MLflow `out_of_the_bubble_experiments`, i numeri in `workspace.out_of_the_bubble_ml.eval_results`.
+- **Modello dell'MVP: NPMI.** Al massimo 250 artisti per utente, almeno 3 co-ascoltatori, top 100 vicini.
+  - Hit rate@8: 0,342 su `less_known`, 0,191 su `niche`, 0,089 su `hidden_gems`.
+  - ALS (rank 128, α = 1) arriva a 0,302 / 0,170 / 0,083; i più popolari a 0,012 / 0,001 / 0.
+  - Si costruisce con `pipelines/neighbors_pmi.py --full` su tutti i 24 mesi e finisce in `out_of_the_bubble_gold.artist_neighbors` (11,3 milioni di righe, 158.000 artisti).
+- **ALS:** α = 1 è il migliore (0,25, 10 e 40 sono peggiori) e rank 128 è meglio di 64. Si tiene per gli embedding da usare nella MMR.
+- **Problemi aperti:**
+  - *Crediti condivisi:* un ascolto accreditato a più artisti rende "simili" per costruzione i membri di una band, gli ospiti e chi ha lavorato a una stessa colonna sonora. Da filtrare nella Fase 4 con le relazioni di MusicBrainz.
+  - *Pesi del train:* includono anche gli ascolti dopo la data di taglio. Riguarda solo l'intensità degli artisti già noti.
 
 **Fase 4 — Serving + app MVP**
 Parquet su Hugging Face, `recommend()` testata, app Streamlit con le schermate 1–2, feedback su Neon, deploy.
