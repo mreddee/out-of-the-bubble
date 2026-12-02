@@ -16,14 +16,19 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Install dependencies
-        run: uv sync --locked
+      - name: Install dependencies (base + app, so the app tests run)
+        run: uv sync --locked --extra app
 
       - name: Lint
         run: uv run ruff check .
 
       - name: Check formatting
         run: uv run ruff format --check .
+
+      - name: App requirements match uv.lock
+        run: |
+          uv export --extra app --no-dev --no-hashes --no-emit-project --no-header \
+            | diff - <(tail -n +3 app/requirements.txt)
 
       - name: Test
         run: uv run pytest

@@ -1,0 +1,149 @@
+"""recommend(): distances, tier filter, exclusions, MMR, determinism and explanations."""
+
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from app.core.data import ServingData, fold
+from app.core.recommend import ArtistInfo, explain, recommend
+
+# Graph: seed 0 -> {1, 2} (direct), 1 -> {3, 4}, 2 -> {5}, 3 -> {6}, 4 -> {7}.
+# Ids 10/11 are direct neighbors of the seed, very similar to each other (MMR test).
+EDGES = {
+    0: {1: 0.9, 2: 0.8, 10: 0.7, 11: 0.69, 12: 0.45},
+    1: {0: 0.9, 3: 0.8, 4: 0.6},
+    2: {0: 0.8, 5: 0.7},
+    3: {1: 0.8, 6: 0.9},
+    4: {1: 0.6, 7: 0.5},
+    10: {11: 0.95},
+    11: {10: 0.95},
+}
+TIER = {1: "mainstream", 2: "mainstream", 0: "mainstream"}
+ARTISTS = {
+    a: ArtistInfo(a, f"00000000-0000-0000-0000-{a:012d}", f"A{a}", 100, TIER.get(a, "niche"))
+    for a in range(13)
+}
+
+
+def neighbors_of(ids):
+    return {a: EDGES[a] for a in ids if a in EDGES}
+
+
+def ids(suggestions):
+    return [s.artist_id for s in suggestions]
+
+
+def test_near_returns_direct_neighbors_in_the_tier() -> None:
+    got = recommend([0], "near", "niche", neighbors_of, ARTISTS)
+    assert set(ids(got)) == {10, 11, 12}  # 1 and 2 are mainstream
+    assert all(len(s.path) == 2 for s in got)
+
+
+def test_sideways_goes_two_hops_and_skips_direct_neighbors() -> None:
+    got = recommend([0], "sideways", "niche", neighbors_of, ARTISTS)
+    # 3 (0.9*0.8), 4 (0.9*0.6), 5 (0.8*0.7); never 10/11/12 (direct) nor 0
+    assert ids(got)[0] == 3 and set(ids(got)) == {3, 4, 5}
+    assert got[0].path == (0, 1, 3) and got[0].similarities == (0.9, 0.8)
+
+
+def test_far_needs_three_solid_hops() -> None:
+    got = recommend([0], "far", "niche", neighbors_of, ARTISTS)
+    # 6: 0->1->3->6 all >= 0.35. 7: 0->1->4->7 ok (0.9, 0.6, 0.5).
+    assert set(ids(got)) == {6, 7}
+    assert dict((s.artist_id, s.path) for s in got)[6] == (0, 1, 3, 6)
+
+
+def test_weak_hops_break_the_chain() -> None:
+    edges = {0: {1: 0.9}, 1: {2: 0.2}}  # 0.2 < MIN_HOP_SIMILARITY
+    got = recommend(
+        [0], "sideways", "niche", lambda xs: {a: edges[a] for a in xs if a in edges}, ARTISTS
+    )
+    assert got == []
+
+
+def test_exclusions_and_seeds_are_never_suggested() -> None:
+    got = recommend([0], "sideways", "niche", neighbors_of, ARTISTS, exclude={3})
+    assert 3 not in ids(got) and 0 not in ids(got)
+
+
+def test_mmr_avoids_near_duplicates() -> None:
+    got = recommend([0], "near", "niche", neighbors_of, ARTISTS, k=2)
+    # 10 and 11 have the best scores but are 0.95 similar: 11 gains 0.69 - 0.3 * 0.95 = 0.405,
+    # 12 gains 0.45 with no redundancy, so the second pick is 12
+    assert ids(got) == [10, 12]
+
+
+def test_scores_add_up_over_several_seeds() -> None:
+    got = recommend([1, 2], "near", "niche", neighbors_of, ARTISTS)
+    assert set(ids(got)) == {3, 4, 5}
+
+
+def test_deterministic_and_validated() -> None:
+    a = recommend([0], "far", "niche", neighbors_of, ARTISTS)
+    b = recommend([0], "far", "niche", neighbors_of, ARTISTS)
+    assert a == b
+    with pytest.raises(ValueError):
+        recommend([], "near", "niche", neighbors_of, ARTISTS)
+    with pytest.raises(ValueError):
+        recommend([0], "nearby", "niche", neighbors_of, ARTISTS)
+    with pytest.raises(ValueError):
+        recommend([0], "near", "mainstream", neighbors_of, ARTISTS)
+
+
+def test_explain_uses_a_bridge_for_direct_suggestions() -> None:
+    edges = {0: {1: 0.9, 9: 0.3}, 1: {9: 0.8}, 9: {}}
+    artists = {a: ArtistInfo(a, "x", f"A{a}", 1, "niche") for a in (0, 1, 9)}
+    nbrs = lambda xs: {a: edges[a] for a in xs if a in edges}  # noqa: E731
+    [s] = [s for s in recommend([0], "near", "niche", nbrs, artists) if s.artist_id == 9]
+    path, text = explain(s, [0], artists, nbrs)
+    assert path == (0, 1, 9) and "A1" in text and "A9" in text
+
+
+def test_serving_data_from_folder(tmp_path: Path) -> None:
+    pq.write_table(
+        pa.table(
+            {
+                "artist_id": pa.array([0, 1, 2], pa.int32()),
+                "artist_mbid": ["m0", "m1", "m2"],
+                "name": ["Björk", "Bjorn", "Sigur Rós"],
+                "sort_name": ["Björk", "Bjorn", "Sigur Rós"],
+                "disambiguation": [None, None, None],
+                "listeners": pa.array([900, 30, 500], pa.int32()),
+            }
+        ),
+        tmp_path / "artist_index.parquet",
+    )
+    pq.write_table(
+        pa.table(
+            {
+                "artist_id": pa.array([0, 1, 2], pa.int32()),
+                "tier": ["less_known", "hidden_gems", "less_known"],
+                "top_genre": ["art pop", None, "post-rock"],
+                "country": ["IS", None, "IS"],
+            }
+        ),
+        tmp_path / "artist_popularity.parquet",
+    )
+    pq.write_table(
+        pa.table(
+            {
+                "artist_id": pa.array([2, 0, 0], pa.int32()),
+                "neighbor_id": pa.array([0, 1, 2], pa.int32()),
+                "similarity": pa.array([0.6, 0.3, 0.6], pa.float32()),
+            }
+        ),
+        tmp_path / "artist_neighbors.parquet",
+    )
+    data = ServingData.from_folder(tmp_path, "test")
+    assert data.neighbors_of([0, 1, 2, 99]) == {
+        0: {2: pytest.approx(0.6), 1: pytest.approx(0.3)},
+        1: {},
+        2: {0: pytest.approx(0.6)},
+    }
+    assert [a.name for a in data.search("bjo")] == ["Björk", "Bjorn"]  # accent-insensitive
+    assert [a.name for a in data.search("ros")] == ["Sigur Rós"]  # inner match
+    assert [a.name for a in data.search("bjorn")] == ["Bjorn"]  # exact match first
+    assert data.search("b") == []
+    assert fold("Sigur Rós") == "sigur ros"

@@ -1,0 +1,211 @@
+"""recommend(): from 3-5 seed artists to 8 explained suggestions in a chosen popularity tier.
+
+Pure and deterministic: data comes in through ``neighbors_of`` (artist id -> {neighbor id:
+similarity}) and ``artists`` (artist id -> ArtistInfo); ties are broken by artist id.
+
+1. **Candidates by distance.** Paths start at each seed and follow the neighbor graph:
+   ``near`` = direct neighbors (1 hop); ``sideways`` = 2 hops through one intermediate artist;
+   ``far`` = 3 hops through two intermediates. For ``sideways`` / ``far`` every hop must be
+   "solid" (similarity >= MIN_HOP_SIMILARITY) and the candidate must *not* be reachable in fewer
+   hops, so it really is further away.
+2. **Tier filter**: only artists of the chosen tier.
+3. **Exclusions**: the seeds and any artist the user already knows.
+4. **Score**: for each seed, the strength of the best path (product of the similarities along
+   it), summed over seeds — artists close to several seeds rank higher.
+5. **Diversification (MMR)**: greedily pick the best score, penalized by the similarity to the
+   artists already picked, so the 8 suggestions are not 8 variations of one micro-genre.
+6. **Explanation**: the best path from a seed, e.g. seed -> intermediate -> suggestion.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import dataclass
+
+from app.core.bridges import best_bridge_from_seeds
+
+NeighborsOf = Callable[[Iterable[int]], Mapping[int, Mapping[int, float]]]
+
+HOPS = {"near": 1, "sideways": 2, "far": 3}
+TIERS = ("less_known", "niche", "hidden_gems")
+# ~25th percentile of the published top-100 NPMI similarities (0.366): every hop of a sideways /
+# far chain must be in the top three quarters of all neighbor links.
+MIN_HOP_SIMILARITY = 0.35
+BEAM = 30  # neighbors followed from each intermediate artist
+MMR_LAMBDA = 0.7  # 1.0 = pure relevance, 0.0 = pure diversity
+
+
+@dataclass(frozen=True)
+class ArtistInfo:
+    artist_id: int
+    mbid: str
+    name: str
+    listeners: int
+    tier: str
+    top_genre: str | None = None
+    country: str | None = None
+    disambiguation: str | None = None
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    artist_id: int
+    score: float
+    path: tuple[int, ...]  # seed, intermediates..., suggestion
+    similarities: tuple[float, ...]  # one per hop
+
+    @property
+    def seed(self) -> int:
+        return self.path[0]
+
+    @property
+    def strength(self) -> float:
+        out = 1.0
+        for s in self.similarities:
+            out *= s
+        return out
+
+
+def _top(neighbors: Mapping[int, float], n: int) -> list[tuple[int, float]]:
+    return sorted(neighbors.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
+
+
+def _paths_from(
+    seed: int, hops: int, neighbors_of: NeighborsOf, blocked: Collection[int]
+) -> dict[int, tuple[tuple[int, ...], tuple[float, ...]]]:
+    """Best path (by product of similarities) from ``seed`` to every node at exactly ``hops``.
+
+    Intermediate hops follow the top BEAM neighbors with similarity >= MIN_HOP_SIMILARITY; the
+    last hop uses the full neighbor list (still above the threshold when hops > 1). Paths never
+    revisit a node nor pass through ``blocked`` (the seeds).
+    """
+    frontier = {seed: ((seed,), ())}
+    for hop in range(1, hops + 1):
+        last = hop == hops
+        table = neighbors_of(frontier.keys())
+        best: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
+        for node in sorted(frontier):
+            path, sims = frontier[node]
+            items = _top(table.get(node, {}), 10**9 if last else BEAM)
+            for nxt, sim in items:
+                if hops > 1 and sim < MIN_HOP_SIMILARITY:
+                    continue
+                if nxt in path or (nxt in blocked and nxt != seed):
+                    continue
+                cand = (path + (nxt,), sims + (sim,))
+                old = best.get(nxt)
+                if old is None or _product(cand[1]) > _product(old[1]):
+                    best[nxt] = cand
+        frontier = best
+    return frontier
+
+
+def _product(values: Iterable[float]) -> float:
+    out = 1.0
+    for v in values:
+        out *= v
+    return out
+
+
+def _closer_than(seeds: Iterable[int], hops: int, neighbors_of: NeighborsOf) -> set[int]:
+    """Artists reachable from any seed in fewer than ``hops`` hops (full neighbor lists)."""
+    reached, frontier = set(seeds), set(seeds)
+    for _ in range(hops - 1):
+        table = neighbors_of(frontier)
+        frontier = {n for node in frontier for n in table.get(node, {})} - reached
+        reached |= frontier
+    return reached
+
+
+def recommend(
+    seeds: Iterable[int],
+    distance: str,
+    tier: str,
+    neighbors_of: NeighborsOf,
+    artists: Mapping[int, ArtistInfo],
+    exclude: Collection[int] = (),
+    k: int = 8,
+) -> list[Suggestion]:
+    seeds = sorted(set(seeds))
+    if not seeds:
+        raise ValueError("at least one seed artist is needed")
+    if distance not in HOPS:
+        raise ValueError(f"distance must be one of {tuple(HOPS)}")
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {TIERS}")
+    hops = HOPS[distance]
+    too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
+    excluded = set(exclude) | set(seeds)
+
+    scores: dict[int, float] = {}
+    best_path: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
+    for seed in seeds:
+        for node, (path, sims) in _paths_from(seed, hops, neighbors_of, seeds).items():
+            info = artists.get(node)
+            if node in excluded or node in too_close or info is None or info.tier != tier:
+                continue
+            strength = _product(sims)
+            scores[node] = scores.get(node, 0.0) + strength
+            if node not in best_path or strength > _product(best_path[node][1]):
+                best_path[node] = (path, sims)
+
+    picked = _mmr(scores, neighbors_of, k)
+    return [Suggestion(a, scores[a], *best_path[a]) for a in picked]
+
+
+def _mmr(scores: Mapping[int, float], neighbors_of: NeighborsOf, k: int) -> list[int]:
+    """Maximal marginal relevance over the top candidates, deterministic."""
+    if not scores:
+        return []
+    pool = sorted(scores, key=lambda a: (-scores[a], a))[: max(k * 6, 50)]
+    top = scores[pool[0]] or 1.0
+    table = neighbors_of(pool)
+
+    def sim(a: int, b: int) -> float:
+        return max(table.get(a, {}).get(b, 0.0), table.get(b, {}).get(a, 0.0))
+
+    picked: list[int] = []
+    while pool and len(picked) < k:
+
+        def gain(a: int) -> float:
+            redundancy = max((sim(a, p) for p in picked), default=0.0)
+            return MMR_LAMBDA * scores[a] / top - (1 - MMR_LAMBDA) * redundancy
+
+        best = max(pool, key=lambda a: (gain(a), -a))
+        picked.append(best)
+        pool.remove(best)
+    return picked
+
+
+def explain(
+    suggestion: Suggestion,
+    seeds: Iterable[int],
+    artists: Mapping[int, ArtistInfo],
+    neighbors_of: NeighborsOf,
+) -> tuple[tuple[int, ...], str]:
+    """The path to show and a one-line explanation in plain English.
+
+    For ``near`` suggestions (a direct link) a bridge through one intermediate artist is shown
+    when there is one, because "A -> B -> C" explains more than "A -> C".
+    """
+    path = suggestion.path
+    if len(path) == 2:
+        candidate = path[1]
+        table = dict(neighbors_of(set(seeds) | {candidate}))
+        vias = {v for s in seeds for v in table.get(s, {})}
+        table.update(neighbors_of(vias))
+        bridge = best_bridge_from_seeds(seeds, candidate, table)
+        if bridge is not None:
+            path = (bridge.seed, bridge.via, bridge.candidate)
+    names = [artists[a].name if a in artists else str(a) for a in path]
+    if len(names) == 2:
+        text = f"Listeners of {names[0]} also play {names[1]}."
+    elif len(names) == 3:
+        text = f"Fans of {names[0]} often play {names[1]}, whose listeners also love {names[2]}."
+    else:
+        middle = " and ".join(names[1:-1])
+        text = (
+            f"From {names[0]} through {middle}: "
+            f"a longer chain of shared listeners leads to {names[-1]}."
+        )
+    return path, text

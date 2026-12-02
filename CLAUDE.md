@@ -199,6 +199,21 @@ Baseline PMI, ALS, vicini, ponti, backtest con le metriche offline su MLflow.
 Parquet su Hugging Face, `recommend()` testata, app Streamlit con le schermate 1–2, feedback su Neon, deploy.
 ✅ *Fatto quando:* l'app è online e utilizzabile da chiunque.
 
+*Stato al 02/12/2026: tutto pronto tranne il deploy.*
+- **Dataset pubblico** [Eddeee/out-of-the-bubble-data](https://huggingface.co/datasets/Eddeee/out-of-the-bubble-data), circa 74 MB, licenza CC BY-NC-SA 3.0 per via dei generi di MusicBrainz.
+  - Contiene solo tabelle a livello di artista: `artist_index`, `artist_popularity`, `artist_neighbors`, con un `artist_id` intero e compatto.
+  - Si genera con `pipelines/export_serving.py`, poi `jobs/publish_hf.py` controlla lo schema (che rifiuta le colonne di utenti), scrive la scheda del dataset e lo carica.
+- **Neon:** una sola tabella `feedback` (`app/db/schema.sql`). Contiene un `session_id` UUID4 casuale, l'MBID, il feedback, la distanza, la fascia, la posizione e lo snapshot dei dati. Non contiene IP, user agent né username.
+- **`app/core/recommend.py`:** funzione pura e deterministica.
+  - Distanze: `near` = 1 passaggio, `sideways` = 2, `far` = 3. Ogni passaggio intermedio deve avere similarità ≥ 0,35, circa il 25° percentile delle similarità pubblicate; si seguono 30 vicini per ogni artista intermedio.
+  - Il candidato non deve essere raggiungibile con meno passaggi.
+  - Punteggio: somma, sugli artisti di partenza, del prodotto delle similarità lungo il percorso migliore.
+  - Diversificazione MMR con λ = 0,7, calcolata sulla similarità tra vicini: sostituisce gli embedding finché ALS non viene esportato.
+  - Spiegazione: il percorso migliore; per `near` si mostra un ponte con `best_bridge` quando c'è.
+- **`app/core/data.py`:** vicini in memoria in formato CSR (circa 100 MB) e ricerca senza accenti, con le corrispondenze esatte per prime. Gli artisti senza nome su MusicBrainz sono esclusi.
+- **App:** `app/streamlit_app.py`, tema in `.streamlit/config.toml`. Le dipendenze per Community Cloud sono in `app/requirements.txt`, generato da `uv.lock`, e la CI ne verifica l'allineamento. Esempio dei segreti in `.streamlit/secrets.toml.example`.
+- **Ancora aperto:** filtro dei crediti condivisi tramite le relazioni di MusicBrainz; campo facoltativo per lo username, rimandato alla Fase 5.
+
 **Fase 5 — Ciclo chiuso**
 Lettura della cronologia ListenBrainz/Last.fm, esclusione degli artisti noti, gruppo di controllo, script degli esiti a 4 settimane, schermata 3.
 ✅ *Fatto quando:* il tasso di scoperta riuscita è calcolabile.
