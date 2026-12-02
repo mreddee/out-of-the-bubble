@@ -22,7 +22,7 @@ exploration = [
 app = [
     "huggingface-hub>=2.5.0",
     "psycopg[binary]>=3.3.9",
-    "streamlit>=1.68.0",
+    "streamlit>=1.67,<1.68",  # 1.68 uses Iterator.prototype.toArray: breaks Safari < 18.4
 ]
 pipeline = [
     "databricks-sdk>=0.157.0",
