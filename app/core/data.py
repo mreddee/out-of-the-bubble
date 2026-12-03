@@ -19,7 +19,7 @@ from pathlib import Path
 
 from app.core.recommend import ArtistInfo
 
-TABLES = ("artist_index", "artist_popularity", "artist_neighbors")
+TABLES = ("artist_index", "artist_popularity", "artist_neighbors", "artist_relations")
 log = logging.getLogger("out_of_the_bubble.data")
 _started = time.monotonic()
 
@@ -47,6 +47,7 @@ class ServingData:
     similarities: object  # numpy float32 array
     search_keys: list[tuple[str, int]]  # (folded name, artist id), most listened first
     snapshot: str
+    related: dict[int, frozenset[int]]  # same-project relationships (band members, aliases...)
 
     @classmethod
     def from_folder(cls, folder: Path, snapshot: str) -> ServingData:
@@ -111,6 +112,16 @@ class ServingData:
         size = max(int(source.max(initial=0)), max(artists, default=0)) + 1
         offsets = np.concatenate([[0], np.cumsum(np.bincount(source, minlength=size))])
         del source
+        related: dict[int, set[int]] = {}
+        relations_file = folder / "artist_relations.parquet"
+        if relations_file.exists():  # older snapshots have no relations table
+            rel = pq.read_table(relations_file, columns=["artist_id", "related_id"])
+            for a, b in zip(
+                rel.column("artist_id").to_pylist(),
+                rel.column("related_id").to_pylist(),
+                strict=True,
+            ):
+                related.setdefault(a, set()).add(b)
         search_keys = sorted(
             ((fold(info.name), a) for a, info in artists.items()),
             key=lambda kv: (-artists[kv[1]].listeners, kv[1]),
@@ -122,6 +133,7 @@ class ServingData:
             similarities=similarities,
             search_keys=search_keys,
             snapshot=snapshot,
+            related={a: frozenset(b) for a, b in related.items()},
         )
 
     @classmethod

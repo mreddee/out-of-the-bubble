@@ -192,14 +192,20 @@ Baseline PMI, ALS, vicini, ponti, backtest con le metriche offline su MLflow.
   - Si costruisce con `pipelines/neighbors_pmi.py --full` su tutti i 24 mesi e finisce in `out_of_the_bubble_gold.artist_neighbors` (11,3 milioni di righe, 158.000 artisti).
 - **ALS:** α = 1 è il migliore (0,25, 10 e 40 sono peggiori) e rank 128 è meglio di 64. Si tiene per gli embedding da usare nella MMR.
 - **Problemi aperti:**
-  - *Crediti condivisi:* un ascolto accreditato a più artisti rende "simili" per costruzione i membri di una band, gli ospiti e chi ha lavorato a una stessa colonna sonora. Da filtrare nella Fase 4 con le relazioni di MusicBrainz.
+  - *Crediti condivisi:* un ascolto accreditato a più artisti rende "simili" per costruzione i membri di una band, gli ospiti e chi ha lavorato a una stessa colonna sonora. **Risolto in parte** il 02/12/2026 (vedi la Fase 4).
   - *Pesi del train:* includono anche gli ascolti dopo la data di taglio. Riguarda solo l'intensità degli artisti già noti.
 
 **Fase 4 — Serving + app MVP**
 Parquet su Hugging Face, `recommend()` testata, app Streamlit con le schermate 1–2, feedback su Neon, deploy.
 ✅ *Fatto quando:* l'app è online e utilizzabile da chiunque.
 
-*Stato al 02/12/2026: tutto pronto tranne il deploy.*
+**Completata il 02/12/2026.** App online su https://out-of-the-bubble.streamlit.app, verificata su Chrome e Safari; i primi feedback sono arrivati su Neon.
+
+*Dettagli e decisioni:*
+- **Versioni bloccate su Community Cloud:**
+  - Streamlit `<1.68`: la 1.68 usa `Iterator.prototype.toArray` e su Safari prima della 18.4 la pagina resta bianca;
+  - pyarrow `<25`: dalla 25 può andare in crash con i thread di Streamlit (apache/arrow#50471).
+- **Primo avvio a freddo:** scarica 74 MB da Hugging Face e costruisce l'indice, circa 30 secondi in locale, con un picco di RAM di circa 550 MB. I log mostrano ogni passaggio.
 - **Dataset pubblico** [Eddeee/out-of-the-bubble-data](https://huggingface.co/datasets/Eddeee/out-of-the-bubble-data), circa 74 MB, licenza CC BY-NC-SA 3.0 per via dei generi di MusicBrainz.
   - Contiene solo tabelle a livello di artista: `artist_index`, `artist_popularity`, `artist_neighbors`, con un `artist_id` intero e compatto.
   - Si genera con `pipelines/export_serving.py`, poi `jobs/publish_hf.py` controlla lo schema (che rifiuta le colonne di utenti), scrive la scheda del dataset e lo carica.
@@ -212,7 +218,14 @@ Parquet su Hugging Face, `recommend()` testata, app Streamlit con le schermate 1
   - Spiegazione: il percorso migliore; per `near` si mostra un ponte con `best_bridge` quando c'è.
 - **`app/core/data.py`:** vicini in memoria in formato CSR (circa 100 MB) e ricerca senza accenti, con le corrispondenze esatte per prime. Gli artisti senza nome su MusicBrainz sono esclusi.
 - **App:** `app/streamlit_app.py`, tema in `.streamlit/config.toml`. Le dipendenze per Community Cloud sono in `app/requirements.txt`, generato da `uv.lock`, e la CI ne verifica l'allineamento. Esempio dei segreti in `.streamlit/secrets.toml.example`.
-- **Ancora aperto:** filtro dei crediti condivisi tramite le relazioni di MusicBrainz; campo facoltativo per lo username, rimandato alla Fase 5.
+- **Filtro dei crediti condivisi** (02/12/2026):
+  - `jobs/extract_artist_metadata.py` estrae anche `artist_relations`, cioè le relazioni artista–artista di MusicBrainz (dati core, CC0): 1,75 milioni di righe dal dump JSON del 28/11/2026.
+  - dbt crea `int_same_project_pairs` (silver) con i tipi di relazione elencati in `same_project_relations` (membro, sottogruppo, fondatore, alias "is person", collaborazione, musicista di supporto), più i co-membri delle band fino a 15 membri. In tutto 1,57 milioni di coppie.
+  - `neighbors_pmi.py` toglie queste coppie *prima* di scegliere i top 100 (`--keep-related` per la versione senza filtro). `recommend()` esclude inoltre i candidati collegati a un artista di partenza anche se raggiunti con più passaggi.
+  - Effetto: riguarda lo 0,19% dei collegamenti e lo 0,77% dei primi 10 vicini. Nel backtest l'hit rate@8 passa da 0,342 a 0,339 (`less_known`), da 0,191 a 0,187 (`niche`) e da 0,089 a 0,086 (`hidden_gems`): sono spariti i successi banali.
+  - **Limite:** gli ospiti su un singolo disco e chi lavora a una stessa colonna sonora non hanno relazioni in MusicBrainz (esempio: Air → Beth Hirsch). Per coprirli servirebbe contare nell'estrattore le coppie accreditate insieme sullo stesso ascolto (`artist_credit_mbids`).
+- **Diversificazione:** due suggerimenti che passano dallo stesso intermediario sono considerati ridondanti (penalità 0,5), così gli 8 risultati non dipendono tutti da un solo ponte. In modalità `near` resta una possibile concentrazione su un solo artista di partenza.
+- **Ancora aperto:** campo facoltativo per lo username, rimandato alla Fase 5.
 
 **Fase 5 — Ciclo chiuso**
 Lettura della cronologia ListenBrainz/Last.fm, esclusione degli artisti noti, gruppo di controllo, script degli esiti a 4 settimane, schermata 3.

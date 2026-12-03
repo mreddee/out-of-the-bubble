@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 
-TABLES = ("user_artist_listens", "user_activity", "artist_metadata")
+TABLES = ("user_artist_listens", "user_activity", "artist_metadata", "artist_relations")
 
 
 def main() -> None:

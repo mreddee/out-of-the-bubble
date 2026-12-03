@@ -20,3 +20,14 @@ models:
       - name: listeners
         description: Distinct non-bot listeners in the window.
         data_tests: [not_null]
+
+  - name: int_same_project_pairs
+    description: >
+      Pairs of artists linked by a relationship listed in the `same_project_relations` var
+      (band member, alias, collaboration, ...), in both directions. Their co-listening comes
+      from shared credits, so these pairs are removed from the neighbor tables.
+    columns:
+      - name: artist_mbid
+        data_tests: [not_null]
+      - name: related_mbid
+        data_tests: [not_null]

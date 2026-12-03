@@ -8,7 +8,9 @@ compact integer ``artist_id`` (most listened first) so the app's files stay smal
   (autocomplete and links);
 * ``artist_popularity``: artist_id, listeners, tier, is_recommendable, top_genre, country,
   artist_type, begin_year;
-* ``artist_neighbors``: artist_id, neighbor_id, rank, similarity, co_listeners.
+* ``artist_neighbors``: artist_id, neighbor_id, rank, similarity, co_listeners;
+* ``artist_relations``: artist_id, related_id, relation_types (MusicBrainz "same project"
+  relationships: band members, aliases, collaborations; both directions).
 
 Output: /Volumes/workspace/out_of_the_bubble/serving/<snapshot>/<table>/part-*.parquet
 """
@@ -94,10 +96,27 @@ def main() -> None:
             F.col("co_listeners").cast("int"),
         ),
     }
+    pairs = spark.table(f"{SILVER}.int_same_project_pairs")
+    tables["artist_relations"] = (
+        pairs.join(ids, "artist_mbid")
+        .join(
+            ids.select(
+                F.col("artist_mbid").alias("related_mbid"),
+                F.col("artist_id").alias("related_id"),
+            ),
+            "related_mbid",
+        )
+        .select(
+            "artist_id",
+            "related_id",
+            F.array_join("relation_types", ", ").alias("relation_types"),
+        )
+    )
     sort_keys = {
         "artist_index": ["artist_id"],
         "artist_popularity": ["artist_id"],
         "artist_neighbors": ["artist_id", "rank"],
+        "artist_relations": ["artist_id", "related_id"],
     }
     for name, df in tables.items():
         forbidden = {c for c in df.columns if "user" in c.lower()}

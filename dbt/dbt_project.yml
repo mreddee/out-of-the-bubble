@@ -16,6 +16,18 @@ vars:
   tier_niche_min: 50
   tier_less_known_min: 200
   tier_mainstream_min: 1000
+  # Relationships that make two artists "the same project" (shared credits, not shared taste):
+  # their co-listening is an artifact, so these pairs are removed from the neighbor tables.
+  same_project_relations:
+    - member of band
+    - subgroup
+    - founder
+    - is person
+    - collaboration
+    - supporting musician
+    - vocal supporting musician
+    - instrumental supporting musician
+  max_band_size_for_comembers: 15  # members of the same band are linked too, in bands up to this size
 
 models:
   out_of_the_bubble:

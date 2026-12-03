@@ -18,9 +18,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(globals().get("__file__") or 
 
 import common  # noqa: E402
 
+SAME_PROJECT_PAIRS = "workspace.out_of_the_bubble_silver.int_same_project_pairs"
 
-def pmi_neighbors(listens, max_items_per_user: int, min_co_listeners: int, top_k: int):
-    """Top-k NPMI neighbors from a DataFrame(user_id, item, plays); item can be int or MBID."""
+
+def pmi_neighbors(
+    listens, max_items_per_user: int, min_co_listeners: int, top_k: int, excluded=None
+):
+    """Top-k NPMI neighbors from a DataFrame(user_id, item, plays); item can be int or MBID.
+
+    ``excluded``: optional DataFrame(item, neighbor) of pairs removed *before* ranking (shared
+    credits), so each artist's top-k is refilled with real neighbors.
+    """
     from pyspark.sql import Window
     from pyspark.sql import functions as F
 
@@ -56,6 +64,8 @@ def pmi_neighbors(listens, max_items_per_user: int, min_co_listeners: int, top_k
     ).unionByName(
         npmi.select(F.col("j").alias("item"), F.col("i").alias("neighbor"), "similarity", "c")
     )
+    if excluded is not None:
+        both = both.join(excluded, ["item", "neighbor"], "left_anti")
     best = Window.partitionBy("item").orderBy(F.desc("similarity"), F.desc("c"), "neighbor")
     return (
         both.withColumn("rank", F.row_number().over(best))
@@ -76,16 +86,25 @@ def main() -> None:
         action="store_true",
         help="production: all 24 months, by MBID, into gold.artist_neighbors (no evaluation)",
     )
+    parser.add_argument(
+        "--keep-related",
+        action="store_true",
+        help="do not remove same-project pairs (band members, aliases...): for comparison",
+    )
     args = parser.parse_args()
     spark = common.get_spark()
     started = time.time()
     params = (args.max_items_per_user, args.min_co_listeners, args.top_k)
+    related = spark.table(SAME_PROJECT_PAIRS).select(
+        F.col("artist_mbid").alias("item"), F.col("related_mbid").alias("neighbor")
+    )
 
     if args.full:
         matrix = spark.table(f"{common.GOLD}.user_artist_matrix").select(
             "user_id", F.col("artist_mbid").alias("item"), "plays"
         )
-        neighbors = pmi_neighbors(matrix, *params).select(
+        excluded = None if args.keep_related else related
+        neighbors = pmi_neighbors(matrix, *params, excluded=excluded).select(
             F.col("item").alias("artist_mbid"),
             F.col("neighbor").alias("neighbor_mbid"),
             "rank",
@@ -111,7 +130,17 @@ def main() -> None:
         )
         return
 
-    neighbors = pmi_neighbors(spark.table(common.ml("train")), *params)
+    excluded = None
+    if not args.keep_related:  # MBID pairs -> integer item pairs of the train index
+        index = spark.table(common.ml("artist_index"))
+        a = index.select(F.col("artist_mbid").alias("a_mbid"), F.col("item").alias("a_id"))
+        b = index.select(F.col("artist_mbid").alias("b_mbid"), F.col("item").alias("b_id"))
+        excluded = (
+            related.join(a, F.col("item") == F.col("a_mbid"))
+            .join(b, F.col("neighbor") == F.col("b_mbid"))
+            .select(F.col("a_id").alias("item"), F.col("b_id").alias("neighbor"))
+        )
+    neighbors = pmi_neighbors(spark.table(common.ml("train")), *params, excluded=excluded)
     common.save(neighbors, "neighbors_pmi")
     neighbors = spark.table(common.ml("neighbors_pmi"))
     stats = neighbors.agg(
@@ -130,7 +159,8 @@ def main() -> None:
     )
     common.log_run(
         spark,
-        f"pmi_u{args.max_items_per_user}_c{args.min_co_listeners}",
+        f"pmi_u{args.max_items_per_user}_c{args.min_co_listeners}"
+        + ("" if args.keep_related else "_xrel"),
         {"model": "pmi", **vars(args)},
         {
             **metrics,

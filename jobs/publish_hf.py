@@ -49,6 +49,11 @@ SCHEMAS: dict[str, dict[str, str]] = {
         "similarity": "float",
         "co_listeners": "int32",
     },
+    "artist_relations": {
+        "artist_id": "int32",
+        "related_id": "int32",
+        "relation_types": "string",
+    },
 }
 
 
@@ -123,13 +128,17 @@ suggestion.
 * `artist_neighbors` ({rows["artist_neighbors"]:,} rows): top-100 neighbors per artist,
   `artist_id`, `neighbor_id`, `rank`, `similarity` (NPMI of co-listening, in [-1, 1]),
   `co_listeners`.
+* `artist_relations` ({rows["artist_relations"]:,} rows): `artist_id`, `related_id`,
+  `relation_types` — MusicBrainz "same project" relationships (band member, alias,
+  collaboration, supporting musician), in both directions.
 
 * `listeners`: distinct ListenBrainz users who played the artist in the window, **bots
   excluded**. Tiers: `mainstream` ≥ 1,000; `less_known` 200–999; `niche` 50–199;
   `hidden_gems` 20–49; `too_few_listeners` < 20.
 * Neighbors: normalized pointwise mutual information over users (each user's top 250 artists by
   plays, pairs with ≥ 3 co-listeners). Chosen over implicit ALS in an offline backtest; see the
-  repository's `exploration/02_phase3_model_comparison.ipynb`.
+  repository's `exploration/02_phase3_model_comparison.ipynb`. Pairs linked by a "same project"
+  relationship are removed before ranking: their co-listening comes from shared credits.
 
 ## Privacy
 
@@ -139,8 +148,8 @@ Only **artist-level aggregates** are published: no user ids, no per-user rows. P
 ## Sources and license
 
 * Listening data: [ListenBrainz](https://listenbrainz.org) dumps, **CC0**.
-* Artist names, MBIDs, country, type, begin year: [MusicBrainz](https://musicbrainz.org) core
-  data, **CC0**.
+* Artist names, MBIDs, country, type, begin year and artist relationships:
+  [MusicBrainz](https://musicbrainz.org) core data, **CC0**.
 * `top_genre`: derived from MusicBrainz genre/tag associations, which are MusicBrainz
   *supplementary* data licensed **CC BY-NC-SA 3.0** — data © MusicBrainz contributors.
 

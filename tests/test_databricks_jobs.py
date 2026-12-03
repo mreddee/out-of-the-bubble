@@ -12,6 +12,7 @@ def test_local_files_map_each_bronze_table() -> None:
         "user_artist_listens": Path("data/listens/user_artist_listens_20261115_24m.parquet"),
         "user_activity": Path("data/listens/user_activity_20261115_24m.parquet"),
         "artist_metadata": Path("data/meta/artist_metadata.parquet"),
+        "artist_relations": Path("data/meta/artist_relations.parquet"),
     }
 
 

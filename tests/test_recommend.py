@@ -68,11 +68,31 @@ def test_exclusions_and_seeds_are_never_suggested() -> None:
     assert 3 not in ids(got) and 0 not in ids(got)
 
 
+def test_artists_related_to_a_seed_are_never_suggested() -> None:
+    # 3 is a side project of the seed (e.g. a band member's project), reachable in two hops
+    got = recommend([0], "sideways", "niche", neighbors_of, ARTISTS, related={0: {3}, 3: {0}})
+    assert 3 not in ids(got) and set(ids(got)) == {4, 5}
+
+
 def test_mmr_avoids_near_duplicates() -> None:
     got = recommend([0], "near", "niche", neighbors_of, ARTISTS, k=2)
     # 10 and 11 have the best scores but are 0.95 similar: 11 gains 0.69 - 0.3 * 0.95 = 0.405,
     # 12 gains 0.45 with no redundancy, so the second pick is 12
     assert ids(got) == [10, 12]
+
+
+def test_mmr_spreads_suggestions_over_different_bridges() -> None:
+    # 1 leads to 2, 3, 4 (strong); 5 leads to 6 (weaker). Without the same-bridge penalty the
+    # top 2 would both hang off 1; with it, the second pick goes through 5.
+    edges = {0: {1: 0.9, 5: 0.8}, 1: {2: 0.9, 3: 0.89, 4: 0.88}, 5: {6: 0.8}}
+    artists = {
+        a: ArtistInfo(a, "x", f"A{a}", 1, "mainstream" if a in (1, 5) else "niche")
+        for a in range(7)
+    }
+    nbrs = lambda xs: {a: edges[a] for a in xs if a in edges}  # noqa: E731
+    got = recommend([0], "sideways", "niche", nbrs, artists, k=2)
+    assert ids(got) == [2, 6]
+    assert [s.path[1] for s in got] == [1, 5]
 
 
 def test_scores_add_up_over_several_seeds() -> None:
@@ -136,7 +156,18 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
         ),
         tmp_path / "artist_neighbors.parquet",
     )
+    pq.write_table(
+        pa.table(
+            {
+                "artist_id": pa.array([0, 2], pa.int32()),
+                "related_id": pa.array([2, 0], pa.int32()),
+                "relation_types": ["member of band", "member of band"],
+            }
+        ),
+        tmp_path / "artist_relations.parquet",
+    )
     data = ServingData.from_folder(tmp_path, "test")
+    assert data.related == {0: frozenset({2}), 2: frozenset({0})}
     assert data.neighbors_of([0, 1, 2, 99]) == {
         0: {2: pytest.approx(0.6), 1: pytest.approx(0.3)},
         1: {},

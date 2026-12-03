@@ -24,3 +24,13 @@ models:
     columns:
       - name: artist_mbid
         data_tests: [unique, not_null]
+
+  - name: stg_artist_relations
+    description: MusicBrainz artist-artist relationships (self-links removed).
+    columns:
+      - name: artist_mbid
+        data_tests: [not_null]
+      - name: related_mbid
+        data_tests: [not_null]
+      - name: relation_type
+        data_tests: [not_null]

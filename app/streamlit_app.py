@@ -167,7 +167,15 @@ def screen_questions(data: ServingData) -> None:
 
 def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: str) -> None:
     exclude = set(st.session_state.shown) | set(st.session_state.seeds)
-    items = recommend(seeds, distance, tier, data.neighbors_of, data.artists, exclude=exclude)
+    items = recommend(
+        seeds,
+        distance,
+        tier,
+        data.neighbors_of,
+        data.artists,
+        exclude=exclude,
+        related=data.related,
+    )
     st.session_state.shown |= {s.artist_id for s in items}
     st.session_state.results = {
         "title": title,

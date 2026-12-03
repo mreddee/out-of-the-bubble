@@ -12,7 +12,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from jobs.build_eda_tables import bigquery_logical_bytes, build
-from jobs.extract_artist_metadata import artist_record, extract
+from jobs.extract_artist_metadata import artist_record, artist_relations, extract
 from jobs.load_bigquery import plan
 
 A = "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d"
@@ -35,6 +35,16 @@ DOC = {
         {"name": "bad", "count": -1},
     ],
     "genres": [{"name": "rock", "count": 5, "id": "x"}],
+    "relations": [
+        {
+            "target-type": "artist",
+            "type": "member of band",
+            "direction": "backward",
+            "ended": True,
+            "artist": {"id": B, "name": "John Lennon"},
+        },
+        {"target-type": "url", "type": "wikidata", "url": {"resource": "x"}},
+    ],
 }
 
 
@@ -72,10 +82,26 @@ def test_extract_streams_tar_xz(tmp_path: Path) -> None:
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
     out = tmp_path / "meta" / "artist_metadata.parquet"
-    assert extract(dump, out) == 2
+    rel_out = tmp_path / "meta" / "artist_relations.parquet"
+    assert extract(dump, out, rel_out) == 2
     table = pq.read_table(out)
     assert table.column("artist_mbid").to_pylist() == [A, B]
     assert not out.with_suffix(".parquet.tmp").exists()
+    assert pq.read_table(rel_out).to_pylist() == [
+        {
+            "artist_mbid": A,
+            "related_mbid": B,
+            "relation_type": "member of band",
+            "direction": "backward",
+            "ended": True,
+        }
+    ]
+
+
+def test_artist_relations_keeps_only_artist_targets() -> None:
+    rels = artist_relations(DOC)
+    assert [(r["related_mbid"], r["relation_type"]) for r in rels] == [(B, "member of band")]
+    assert artist_relations({"id": A}) == []
 
 
 # --------------------------------------------------------------------------- EDA tables

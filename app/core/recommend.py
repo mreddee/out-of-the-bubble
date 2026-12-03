@@ -9,7 +9,10 @@ similarity}) and ``artists`` (artist id -> ArtistInfo); ties are broken by artis
    "solid" (similarity >= MIN_HOP_SIMILARITY) and the candidate must *not* be reachable in fewer
    hops, so it really is further away.
 2. **Tier filter**: only artists of the chosen tier.
-3. **Exclusions**: the seeds and any artist the user already knows.
+3. **Exclusions**: the seeds, any artist the user already knows, and artists linked to a seed by
+   a "same project" relationship (band member, alias, collaboration): they are the seed under
+   another name, not a discovery. The published neighbor tables already drop such pairs; this
+   also catches them when they are reached through longer paths.
 4. **Score**: for each seed, the strength of the best path (product of the similarities along
    it), summed over seeds — artists close to several seeds rank higher.
 5. **Diversification (MMR)**: greedily pick the best score, penalized by the similarity to the
@@ -33,6 +36,7 @@ TIERS = ("less_known", "niche", "hidden_gems")
 MIN_HOP_SIMILARITY = 0.35
 BEAM = 30  # neighbors followed from each intermediate artist
 MMR_LAMBDA = 0.7  # 1.0 = pure relevance, 0.0 = pure diversity
+SAME_BRIDGE_REDUNDANCY = 0.5  # two suggestions reached through the same intermediate artist
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +129,7 @@ def recommend(
     artists: Mapping[int, ArtistInfo],
     exclude: Collection[int] = (),
     k: int = 8,
+    related: Mapping[int, Collection[int]] | None = None,
 ) -> list[Suggestion]:
     seeds = sorted(set(seeds))
     if not seeds:
@@ -136,6 +141,8 @@ def recommend(
     hops = HOPS[distance]
     too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
     excluded = set(exclude) | set(seeds)
+    for seed in seeds:
+        excluded |= set((related or {}).get(seed, ()))
 
     scores: dict[int, float] = {}
     best_path: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
@@ -149,12 +156,24 @@ def recommend(
             if node not in best_path or strength > _product(best_path[node][1]):
                 best_path[node] = (path, sims)
 
-    picked = _mmr(scores, neighbors_of, k)
+    via = {a: path[1] for a, (path, _) in best_path.items() if len(path) > 2}
+    picked = _mmr(scores, neighbors_of, k, via)
     return [Suggestion(a, scores[a], *best_path[a]) for a in picked]
 
 
-def _mmr(scores: Mapping[int, float], neighbors_of: NeighborsOf, k: int) -> list[int]:
-    """Maximal marginal relevance over the top candidates, deterministic."""
+def _mmr(
+    scores: Mapping[int, float],
+    neighbors_of: NeighborsOf,
+    k: int,
+    via: Mapping[int, int] | None = None,
+) -> list[int]:
+    """Maximal marginal relevance over the top candidates, deterministic.
+
+    Redundancy with an already picked artist = their similarity, or SAME_BRIDGE_REDUNDANCY if
+    both are reached through the same first intermediate artist (whichever is larger), so the
+    8 suggestions do not all hang off one bridge.
+    """
+    via = via or {}
     if not scores:
         return []
     pool = sorted(scores, key=lambda a: (-scores[a], a))[: max(k * 6, 50)]
@@ -162,7 +181,8 @@ def _mmr(scores: Mapping[int, float], neighbors_of: NeighborsOf, k: int) -> list
     table = neighbors_of(pool)
 
     def sim(a: int, b: int) -> float:
-        return max(table.get(a, {}).get(b, 0.0), table.get(b, {}).get(a, 0.0))
+        same_bridge = SAME_BRIDGE_REDUNDANCY if a in via and via.get(a) == via.get(b) else 0.0
+        return max(table.get(a, {}).get(b, 0.0), table.get(b, {}).get(a, 0.0), same_bridge)
 
     picked: list[int] = []
     while pool and len(picked) < k:
