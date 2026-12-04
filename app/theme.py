@@ -9,38 +9,40 @@ Every artist name goes through ``html.escape``: names come from MusicBrainz, not
 
 from __future__ import annotations
 
-import base64
-import functools
 from html import escape
-from pathlib import Path
 
 # Gradient pairs for artist "covers"; an artist always gets the same one (by id).
 COVER_GRADIENTS = (
-    ("#FF2D55", "#FF9F0A"),
-    ("#7B5CFF", "#2DE2E6"),
-    ("#FF375F", "#BF5AF2"),
-    ("#0A84FF", "#64D2FF"),
-    ("#FF9F0A", "#FFD60A"),
-    ("#30D158", "#0A84FF"),
-    ("#BF5AF2", "#FF6482"),
-    ("#5E5CE6", "#FF2D55"),
+    ("#36E9FF", "#7B4DFF"),
+    ("#F05BE8", "#7B4DFF"),
+    ("#13A7A3", "#36E9FF"),
+    ("#3B47D6", "#F05BE8"),
+    ("#B20FB6", "#3B47D6"),
+    ("#7B4DFF", "#13A7A3"),
+    ("#36E9FF", "#F05BE8"),
+    ("#3B47D6", "#13A7A3"),
 )
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Barlow+Condensed:ital,wght@1,900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@900&display=swap');
 
 :root {
-  --oob-bg: #0A0A0F;
+  --oob-bg: #0B0B10;
   --oob-text: #F5F5F7;
   --oob-muted: #A1A1AA;
-  --oob-pink: #FF2D55;
-  --oob-violet: #7B5CFF;
-  --oob-orange: #FF9F0A;
+  /* the logo's colors */
+  --oob-cyan: #36E9FF;
+  --oob-pink: #F05BE8;
+  --oob-magenta: #B20FB6;
+  --oob-violet: #7B4DFF;
+  --oob-blue: #3B47D6;
+  --oob-teal: #13A7A3;
   --oob-glass: rgba(255, 255, 255, 0.06);
   --oob-glass-strong: rgba(255, 255, 255, 0.10);
   --oob-line: rgba(255, 255, 255, 0.12);
-  --oob-gradient: linear-gradient(120deg, #FF2D55 0%, #BF5AF2 50%, #7B5CFF 100%);
+  --oob-gradient: linear-gradient(120deg, #36E9FF 0%, #7B4DFF 50%, #F05BE8 100%);
+  --oob-button: linear-gradient(120deg, #6A3DF5 0%, #C032D6 100%);
   --oob-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
   --oob-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
 }
@@ -48,9 +50,9 @@ CSS = """
 /* ---------------------------------------------------------------- page */
 .stApp {
   background:
-    radial-gradient(42rem 42rem at 100% -8%, rgba(255, 45, 85, 0.30), transparent 62%),
-    radial-gradient(38rem 38rem at -12% 28%, rgba(123, 92, 255, 0.28), transparent 62%),
-    radial-gradient(34rem 34rem at 90% 78%, rgba(255, 159, 10, 0.14), transparent 62%),
+    radial-gradient(42rem 42rem at 100% -8%, rgba(178, 15, 182, 0.26), transparent 62%),
+    radial-gradient(38rem 38rem at -12% 28%, rgba(59, 71, 214, 0.26), transparent 62%),
+    radial-gradient(34rem 34rem at 90% 78%, rgba(19, 167, 163, 0.18), transparent 62%),
     var(--oob-bg);
   background-attachment: fixed;
   color: var(--oob-text);
@@ -60,67 +62,19 @@ CSS = """
 .stApp *:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded) {
   font-family: var(--oob-font);
 }
-.stApp h1, .stApp h2, .stApp h3, .stApp .oob-kicker,
+.stApp h1, .stApp h2, .stApp h3,
 .stApp .oob-step-num, .stApp .oob-step-title, .stApp .oob-results-title, .stApp .oob-rank,
 .stApp .oob-cover, .stApp .oob-name {
   font-family: var(--oob-display); letter-spacing: -0.03em;
 }
 p, li { line-height: 1.5; }
 
-/* ---------------------------------------------------------------- hero */
-/* Recap-style title on the page itself: black heavy condensed italic capitals, slightly
-   out of focus, inside a soft lilac-to-violet halo. */
-.oob-hero { position: relative; isolation: isolate; text-align: center;
-             margin: 0.6rem 0 1.4rem; padding: 1.2rem 0; }
-/* soft round color blobs behind the title, like out-of-focus bubbles; the group fades out
-   towards its edges so there is no visible box */
-.oob-blobs { position: absolute; inset: -12% -6%; z-index: -1; pointer-events: none;
-  -webkit-mask-image: radial-gradient(ellipse 52% 56% at 50% 50%, #000 38%, transparent 100%);
-          mask-image: radial-gradient(ellipse 52% 56% at 50% 50%, #000 38%, transparent 100%); }
-.oob-blobs span { position: absolute; aspect-ratio: 1; border-radius: 50%; opacity: 0.9;
-  filter: blur(5px); animation: oob-drift 14s ease-in-out infinite alternate;
-  background: radial-gradient(circle at 36% 32%, #ffffffaa 0, var(--c) 38%, var(--c) 58%,
-    transparent 70%); }
-@keyframes oob-drift {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(4%, -6%) scale(1.06); }
-  100% { transform: translate(-3%, 4%) scale(0.97); }
-}
-.oob-blobs span:nth-child(1) { left: 8%; top: 10%; width: 30%; --c: var(--oob-pink);
-  animation-delay: 0s; }
-.oob-blobs span:nth-child(2) { left: 30%; top: 40%; width: 26%; --c: #BF5AF2;
-  animation-delay: -3s; }
-.oob-blobs span:nth-child(3) { left: 52%; top: -6%; width: 30%; --c: var(--oob-orange);
-  animation-delay: -6s; }
-.oob-blobs span:nth-child(4) { left: 70%; top: 34%; width: 28%; --c: #7B5CFF;
-  animation-delay: -2s; }
-.oob-blobs span:nth-child(5) { left: 84%; top: -2%; width: 20%; --c: var(--oob-pink);
-  animation-delay: -5s; }
-.oob-blobs span:nth-child(6) { left: 20%; top: -14%; width: 18%; --c: #FF6482;
-  animation-delay: -7s; }
-.oob-blobs span:nth-child(7) { left: 58%; top: 52%; width: 20%; --c: #5E5CE6;
-  animation-delay: -4s; }
-.oob-blobs span:nth-child(8) { left: -2%; top: 52%; width: 22%; --c: var(--oob-orange);
-  animation-delay: -1s; }
-.oob-title-line {
-  display: flex; align-items: center; justify-content: center;
-  font-family: "Barlow Condensed", "Arial Narrow", sans-serif !important;
-  font-style: italic; font-weight: 900; text-transform: uppercase; line-height: 0.86;
-  letter-spacing: -0.015em; color: #0B0B10;
-  text-shadow: 0 0 2px #E4E8FF, 0 0 5px rgba(200, 190, 255, 0.95),
-               0 0 12px rgba(140, 110, 255, 0.9), 0 0 26px rgba(90, 110, 255, 0.7),
-               0 0 48px rgba(123, 92, 255, 0.45);
-  filter: blur(0.6px);
-}
-.oob-title-line * { font-family: inherit !important; }
-.oob-title-small { font-size: clamp(2.6rem, 11vw, 4.6rem); }
-.oob-title-big { font-size: clamp(3.3rem, 16vw, 6.4rem); margin-top: -0.02em; }
-/* the O of "Out": a black bubble, same outline and glow, caught while popping */
-.oob-pop { height: 0.9em; width: auto; flex: 0 0 auto; margin: 0 0.08em 0 -0.04em;
-           transform: translateY(0.02em); }
-@media (prefers-reduced-motion: reduce) {
-  .oob-blobs span { animation: none; }
-}
+/* ---------------------------------------------------------------- hero: the logo */
+.oob-hero { text-align: center; margin: 0 0 0.6rem; }
+.oob-logo { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto;
+            overflow: visible; }
+.stApp .oob-logo text { font-family: "Montserrat", "Arial Black", sans-serif !important;
+                        font-weight: 900; }
 .oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
                margin: 1.2rem 0 0; }
 
@@ -157,9 +111,9 @@ p, li { line-height: 1.5; }
 [data-testid="stRadioGroup"] > div:hover { transform: translateY(-2px);
                                            border-color: rgba(255, 255, 255, 0.3); }
 [data-testid="stRadioGroup"] > div[data-selected="true"] {
-  background: linear-gradient(140deg, rgba(255,45,85,0.32), rgba(123,92,255,0.32));
-  border-color: rgba(255, 255, 255, 0.5);
-  box-shadow: 0 10px 30px rgba(255, 45, 85, 0.18);
+  background: linear-gradient(140deg, rgba(54,233,255,0.14), rgba(192,50,214,0.26));
+  border-color: var(--oob-cyan);
+  box-shadow: 0 0 24px rgba(54, 233, 255, 0.22);
 }
 /* the whole card is clickable: stretch the label over it, hide the round dot */
 [data-testid="stRadioOption"]::after { content: ""; position: absolute; inset: 0; }
@@ -186,8 +140,8 @@ p, li { line-height: 1.5; }
   border-color: rgba(255, 255, 255, 0.4); color: #fff; transform: translateY(-1px);
 }
 .stButton button[kind="primary"], [data-testid="stBaseButton-primary"] {
-  background: var(--oob-gradient); border: none; color: #fff; font-weight: 800;
-  box-shadow: 0 10px 30px rgba(255, 45, 85, 0.35);
+  background: var(--oob-button); border: none; color: #fff; font-weight: 800;
+  box-shadow: 0 0 28px rgba(54, 233, 255, 0.30), 0 10px 30px rgba(192, 50, 214, 0.30);
 }
 .stButton button:disabled { opacity: 0.45; box-shadow: none; }
 .st-key-go { width: 100% !important; }
@@ -207,7 +161,7 @@ p, li { line-height: 1.5; }
 
 /* chosen artists: gradient pills */
 [class*="st-key-rm"] button {
-  background: linear-gradient(120deg, rgba(255,45,85,0.35), rgba(123,92,255,0.35));
+  background: linear-gradient(120deg, rgba(123,77,255,0.35), rgba(240,91,232,0.30));
   border-color: rgba(255, 255, 255, 0.25);
 }
 
@@ -246,7 +200,7 @@ p, li { line-height: 1.5; }
             margin: 0.9rem 0 0.2rem; font-size: 0.9rem; }
 .oob-path .oob-chip { margin: 0; }
 .oob-path .oob-arrow { color: var(--oob-muted); }
-.oob-path .oob-chip.oob-here { background: var(--oob-gradient); border: none; color: #fff; }
+.oob-path .oob-chip.oob-here { background: var(--oob-cyan); border: none; color: #0B0B10; }
 .oob-why { color: var(--oob-muted); font-size: 0.9rem; margin: 0.35rem 0 0.6rem; }
 .oob-footer { color: var(--oob-muted); font-size: 0.8rem; margin-top: 2rem; }
 /* phones: Streamlit stacks columns one per row; keep buttons two per row instead */
@@ -269,28 +223,61 @@ p, li { line-height: 1.5; }
 """
 
 
-_O_IMAGE = Path(__file__).parent / "assets" / "o_bubble.png"
-
-
-@functools.cache
-def popping_o() -> str:
-    """The O of "Out": a still picture of a soap bubble popping (``assets/o_bubble.png``,
-    dark background made transparent), embedded as a data URI so Streamlit needs no static
-    file serving."""
-    data = base64.b64encode(_O_IMAGE.read_bytes()).decode("ascii")
-    return f"<img class='oob-pop' src='data:image/png;base64,{data}' alt='' aria-hidden='true'/>"
-
-
-def bubble_title(rest: str = "ut of the", word: str = "Bubble") -> str:
-    """Hero banner: a popping-bubble O + ``rest`` on the first line, ``word`` big below."""
+def logo() -> str:
+    """The logo as inline SVG: a soap bubble (colored rim fading to a dark center, teal glow,
+    white highlights) behind "Out of the bubble" in heavy geometric capitals. Outside the
+    bubble the letters are cyan with a pink outline; inside it only the outline remains, as if
+    the bubble were made of glass. ``textLength`` keeps the layout identical if the web font
+    has not loaded yet."""
+    cx, cy, r = 784, 368, 272
+    text = (
+        "<text x='190' y='410' textLength='1192' lengthAdjust='spacingAndGlyphs' "
+        "font-size='122' stroke='#F05BE8' stroke-width='3' paint-order='stroke' {fill}>"
+        "Out of the bubble</text>"
+    )
     return (
-        f"<div class='oob-hero' role='heading' aria-level='1' "
-        f"aria-label='O{escape(rest)} {escape(word)}'>"
-        "<div class='oob-blobs' aria-hidden='true'>" + "<span></span>" * 8 + "</div>"
-        f"<div class='oob-title-line oob-title-small' aria-hidden='true'>{popping_o()}"
-        f"<span>{escape(rest)}</span></div>"
-        f"<div class='oob-title-line oob-title-big' aria-hidden='true'>{escape(word)}</div>"
-        "</div>"
+        "<svg class='oob-logo' viewBox='150 40 1270 660' aria-hidden='true' focusable='false'>"
+        "<defs>"
+        "<linearGradient id='oob-rim' x1='0.1' y1='0.1' x2='0.55' y2='1'>"
+        "<stop offset='0%' stop-color='#B20FB6'/><stop offset='45%' stop-color='#5B2FD8'/>"
+        "<stop offset='70%' stop-color='#3B47D6'/><stop offset='100%' stop-color='#13A7A3'/>"
+        "</linearGradient>"
+        "<radialGradient id='oob-core' cx='50%' cy='52%' r='50%'>"
+        "<stop offset='0%' stop-color='#12121C' stop-opacity='0.97'/>"
+        "<stop offset='62%' stop-color='#14101E' stop-opacity='0.9'/>"
+        "<stop offset='100%' stop-color='#14101E' stop-opacity='0'/></radialGradient>"
+        "<filter id='oob-blur-l' x='-50%' y='-50%' width='200%' height='200%'>"
+        "<feGaussianBlur stdDeviation='34'/></filter>"
+        "<filter id='oob-blur-s' x='-50%' y='-50%' width='200%' height='200%'>"
+        "<feGaussianBlur stdDeviation='9'/></filter>"
+        f"<clipPath id='oob-inside'><circle cx='{cx}' cy='{cy}' r='{r}'/></clipPath>"
+        "<mask id='oob-outside' maskUnits='userSpaceOnUse' x='0' y='0' width='1568' height='736'>"
+        f"<rect x='0' y='0' width='1568' height='736' fill='#fff'/>"
+        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='#000'/></mask></defs>"
+        # teal glow around the bubble
+        f"<circle cx='{cx}' cy='{cy}' r='{r + 14}' fill='#13A7A3' opacity='0.30' "
+        "filter='url(#oob-blur-l)'/>"
+        # the film: colored rim fading to a dark center, thin bright edge
+        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='url(#oob-rim)'/>"
+        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='url(#oob-core)'/>"
+        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='none' stroke='#ffffff' "
+        "stroke-opacity='0.25' stroke-width='2'/>"
+        # highlights
+        "<circle cx='680' cy='243' r='34' fill='#fff' opacity='0.95' filter='url(#oob-blur-s)'/>"
+        "<circle cx='757' cy='216' r='11' fill='#fff' opacity='0.55' filter='url(#oob-blur-s)'/>"
+        "<circle cx='903' cy='497' r='26' fill='#fff' opacity='0.35' filter='url(#oob-blur-s)'/>"
+        # the words: solid outside the bubble, outline only inside it
+        "<g mask='url(#oob-outside)'>" + text.format(fill="fill='#36E9FF'") + "</g>"
+        "<g clip-path='url(#oob-inside)'>" + text.format(fill="fill='none'") + "</g>"
+        "</svg>"
+    )
+
+
+def bubble_title() -> str:
+    """Hero: the logo, announced to screen readers as a heading."""
+    return (
+        "<div class='oob-hero' role='heading' aria-level='1' aria-label='Out of the bubble'>"
+        f"{logo()}</div>"
     )
 
 

@@ -18,15 +18,11 @@ def test_artist_names_are_escaped() -> None:
     assert "<img" not in cover(7, evil)
 
 
-def test_bubble_title_has_a_popping_o_and_an_accessible_name() -> None:
+def test_logo_is_an_accessible_heading_with_solid_and_outlined_words() -> None:
     html = bubble_title()
-    assert "aria-label='Out of the Bubble'" in html
-    assert (
-        "class='oob-pop'" in html
-        and ">ut of the</span>" in html
-        and "oob-title-big" in html
-        and ">Bubble</div>" in html
-    )
+    assert "role='heading'" in html and "aria-label='Out of the bubble'" in html
+    assert html.count(">Out of the bubble</text>") == 2  # solid outside, outline inside
+    assert "mask='url(#oob-outside)'" in html and "clip-path='url(#oob-inside)'" in html
 
 
 def test_initials() -> None:
@@ -41,8 +37,3 @@ def test_cover_color_is_stable_per_artist() -> None:
     assert cover(3, "X") == cover(3, "X") and cover(3, "X") != cover(4, "X")
     assert step_header(2, "Far").startswith("<div class='oob-step'><span class='oob-step-num'>2<")
     assert "oob-step-num" not in step_header(None, "Far")
-
-
-def test_the_o_is_the_embedded_bubble_picture() -> None:
-    html = bubble_title()
-    assert "<img class='oob-pop' src='data:image/png;base64," in html
