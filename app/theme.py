@@ -65,43 +65,18 @@ CSS = """
 p, li { line-height: 1.5; }
 
 /* ---------------------------------------------------------------- hero */
-/* A recap-style banner: a slowly moving liquid gradient, black heavy condensed italic
-   capitals with a thin light outline and a violet glow. */
-.oob-hero {
-  position: relative; overflow: hidden; isolation: isolate; text-align: center;
-  margin: 0.2rem 0 1.4rem; padding: clamp(1.1rem, 4vw, 1.8rem) 1rem clamp(1.2rem, 4vw, 2rem);
-  border-radius: 28px; background: #8FB6FF;
-  box-shadow: 0 20px 60px rgba(123, 92, 255, 0.25);
-}
-.oob-hero::before {
-  content: ""; position: absolute; inset: -40%; z-index: -1;
-  background:
-    radial-gradient(18% 26% at 18% 28%, #9DD27A 0, transparent 70%),
-    radial-gradient(14% 20% at 34% 62%, #F4F9D8 0, transparent 70%),
-    radial-gradient(20% 24% at 62% 22%, #FFC27A 0, transparent 70%),
-    radial-gradient(16% 22% at 48% 44%, #4C5FE8 0, transparent 70%),
-    radial-gradient(22% 30% at 78% 58%, #6E8BFF 0, transparent 70%),
-    radial-gradient(18% 24% at 88% 30%, #9DD27A 0, transparent 70%),
-    radial-gradient(16% 22% at 64% 80%, #FFB870 0, transparent 70%),
-    radial-gradient(20% 26% at 22% 82%, #5A3FD6 0, transparent 70%),
-    radial-gradient(14% 18% at 92% 86%, #4B2FC8 0, transparent 70%),
-    linear-gradient(120deg, #7FA0FF, #A8D88C 35%, #FFD49A 55%, #8FA8FF 75%, #6A55E0);
-  filter: blur(10px) saturate(1.15);
-  animation: oob-liquid 18s ease-in-out infinite alternate;
-}
-@keyframes oob-liquid {
-  0% { transform: rotate(0deg) scale(1); }
-  50% { transform: rotate(12deg) scale(1.08) translateX(3%); }
-  100% { transform: rotate(-8deg) scale(1.04) translateY(-3%); }
-}
+/* Recap-style title on the page itself: black heavy condensed italic capitals, slightly
+   out of focus, inside a soft lilac-to-violet halo. */
+.oob-hero { text-align: center; margin: 0.6rem 0 1.4rem; padding: 0.4rem 0; }
 .oob-title-line {
   display: flex; align-items: center; justify-content: center;
   font-family: "Barlow Condensed", "Arial Narrow", sans-serif !important;
   font-style: italic; font-weight: 900; text-transform: uppercase; line-height: 0.86;
   letter-spacing: -0.015em; color: #0B0B10;
-  -webkit-text-stroke: 1px rgba(214, 224, 255, 0.9);
-  text-shadow: 0 0 1px #DCE4FF, 0 0 8px rgba(110, 80, 255, 0.95),
-               0 0 18px rgba(70, 100, 255, 0.55);
+  text-shadow: 0 0 2px #E4E8FF, 0 0 5px rgba(200, 190, 255, 0.95),
+               0 0 12px rgba(140, 110, 255, 0.9), 0 0 26px rgba(90, 110, 255, 0.7),
+               0 0 48px rgba(123, 92, 255, 0.45);
+  filter: blur(0.6px);
 }
 .oob-title-line * { font-family: inherit !important; }
 .oob-title-small { font-size: clamp(2.6rem, 11vw, 4.6rem); }
@@ -109,8 +84,10 @@ p, li { line-height: 1.5; }
 /* the O of "Out": a black bubble, same outline and glow, caught while popping */
 .oob-pop { height: 0.78em; width: 0.62em; overflow: visible; margin-right: 0.03em;
            transform: skewX(-9deg); flex: 0 0 auto;
-           filter: drop-shadow(0 0 1px #DCE4FF) drop-shadow(0 0 6px rgba(110, 80, 255, 0.95))
-                   drop-shadow(0 0 14px rgba(70, 100, 255, 0.5)); }
+           filter: drop-shadow(0 0 2px #E4E8FF)
+                   drop-shadow(0 0 5px rgba(200, 190, 255, 0.95))
+                   drop-shadow(0 0 12px rgba(140, 110, 255, 0.9))
+                   drop-shadow(0 0 26px rgba(90, 110, 255, 0.6)); }
 .oob-pop .drops { transform-box: view-box; transform-origin: 62px 18px;
                   animation: oob-spray 3.4s ease-out infinite; }
 @keyframes oob-spray {
@@ -119,7 +96,7 @@ p, li { line-height: 1.5; }
   100% { transform: scale(1.18); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .oob-hero::before, .oob-pop .drops { animation: none; }
+  .oob-pop .drops { animation: none; }
 }
 .oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
                margin: 1.2rem 0 0; }
