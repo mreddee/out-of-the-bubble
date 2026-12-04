@@ -115,26 +115,39 @@ p, li { line-height: 1.5; }
 /* the O of "Out": a black bubble, same outline and glow, caught while popping */
 .oob-pop { height: 0.78em; width: 0.62em; overflow: visible; margin-right: 0.03em;
            transform: skewX(-9deg); flex: 0 0 auto;
-           filter: blur(0.9px) drop-shadow(0 0 2px #E4E8FF)
-                   drop-shadow(0 0 5px rgba(200, 190, 255, 0.9))
-                   drop-shadow(0 0 12px rgba(140, 110, 255, 0.85))
-                   drop-shadow(0 0 26px rgba(90, 110, 255, 0.55)); }
-.oob-pop .ring { transform-box: view-box; transform-origin: 40px 52px;
-                 animation: oob-burst-ring 2.8s ease-in-out infinite; }
-.oob-pop .drops { transform-box: view-box; transform-origin: 40px 52px;
-                  animation: oob-burst 2.8s ease-out infinite; }
-@keyframes oob-burst-ring {
-  0%, 100% { transform: scale(1); }
-  12% { transform: scale(1.07); }
-  30% { transform: scale(0.98); }
+           filter: drop-shadow(0 0 6px rgba(170, 150, 255, 0.45)); }
+/* the life of a soap bubble, ~5 s loop: whole and wobbling, a hole opens at the lower right
+   (spray of tiny bubbles and mist), the film collapses like a dome and vanishes, it forms
+   again */
+.oob-pop .bubble { transform-box: view-box; transform-origin: 40px 92px;
+                   animation: oob-bubble 5s ease-in-out infinite; }
+.oob-pop .splash { transform-box: view-box; transform-origin: 66px 78px; opacity: 0;
+                   animation: oob-splash 5s ease-out infinite; }
+.oob-pop .mist { opacity: 0; animation: oob-mist 5s ease-out infinite; }
+@keyframes oob-bubble {
+  0% { opacity: 0; transform: scale(0.55); }
+  10% { opacity: 1; transform: scale(1); }
+  30% { transform: scale(1.02, 0.98); }
+  45% { transform: scale(0.98, 1.02); }
+  56% { opacity: 1; transform: scale(1); }
+  64% { opacity: 0.85; transform: translateY(4px) scale(1.04, 0.72); }
+  74% { opacity: 0; transform: translateY(10px) scale(1.1, 0.35); }
+  100% { opacity: 0; transform: scale(0.55); }
 }
-@keyframes oob-burst {
-  0% { transform: scale(0.7); opacity: 0; }
-  10% { opacity: 1; }
-  100% { transform: scale(1.35); opacity: 0; }
+@keyframes oob-splash {
+  0%, 55% { opacity: 0; transform: scale(0.25); }
+  58% { opacity: 1; transform: scale(0.6); }
+  70% { opacity: 0.9; }
+  84% { opacity: 0; transform: scale(1.25); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+@keyframes oob-mist {
+  0%, 56% { opacity: 0; }
+  64% { opacity: 0.75; }
+  88%, 100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .oob-pop .drops, .oob-pop .ring, .oob-blobs span { animation: none; }
+  .oob-pop .bubble, .oob-pop .splash, .oob-pop .mist, .oob-blobs span { animation: none; }
 }
 .oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
                margin: 1.2rem 0 0; }
@@ -283,82 +296,88 @@ p, li { line-height: 1.5; }
 
 
 def popping_o() -> str:
-    """The O of "Out": a dark soap bubble caught while popping, in the same black and halo as
-    the letters. A near-black film with a faint iridescent sheen inside the rim and a soft
-    highlight; the rim tears into arcs drifting outwards while droplets fly off in every
-    direction (360 degrees)."""
-    arcs = "".join(
-        f"<path d='M {x1} {y1} A 30 40 0 0 1 {x2} {y2}' transform='translate({dx} {dy})'/>"
-        for x1, y1, x2, y2, dx, dy in (
-            (38.95, 12.02, 62.98, 26.29, 0.73, -2.19),
-            (66.49, 33.22, 66.96, 69.53, 3.6, -0.08),
-            (63.64, 76.63, 41.05, 91.98, 0.55, 1.43),
-            (33.76, 91.13, 14.02, 72.0, -2.47, 4.53),
-            (11.16, 63.03, 15.13, 29.63, -2.37, -0.5),
-            (19.93, 22.27, 35.82, 12.39, -1.27, -3.62),
+    """The O of "Out" as a soap bubble going through its life in a loop (CSS animates it):
+    a clear film with iridescent rim and white crescent highlights, a hole opening at the
+    lower right with a spray of tiny bubbles and mist, the film collapsing like a dome, and
+    the bubble forming again. Without motion it stays whole."""
+    tiny = "".join(
+        f"<circle cx='{x}' cy='{y}' r='{r}' fill='rgba(255,255,255,0.18)' "
+        f"stroke='#F4F0FF' stroke-opacity='1' stroke-width='0.8'/>"
+        f"<circle cx='{x - r * 0.35:.2f}' cy='{y - r * 0.35:.2f}' r='{r * 0.3:.2f}' fill='#fff'/>"
+        for x, y, r in (
+            (76.0, 78.0, 2.6),
+            (80.5, 86.0, 1.7),
+            (83.0, 93.3, 1.1),
+            (69.0, 89.4, 2.0),
+            (66.0, 87.0, 2.6),
+            (57.1, 91.0, 1.7),
+            (49.0, 93.3, 1.1),
+            (53.4, 80.7, 2.0),
+            (56.0, 78.0, 2.6),
+            (51.5, 70.0, 1.7),
+            (49.0, 62.7, 1.1),
+            (63.0, 66.6, 2.0),
+            (66.0, 69.0, 2.6),
+            (74.9, 65.0, 1.7),
+            (83.0, 62.7, 1.1),
+            (78.6, 75.3, 2.0),
         )
     )
-    drops = "".join(
-        f"<circle cx='{x}' cy='{y}' r='{r}'/>"
+    sparkles = "".join(
+        f"<circle cx='{x}' cy='{y}' r='{r}' fill='#fff' opacity='0.8'/>"
         for x, y, r in (
-            (85.0, 52.0, 3.4),
-            (81.4, 87.45, 2.4),
-            (73.29, 107.67, 1.6),
-            (44.59, 111.69, 3.4),
-            (29.05, 115.96, 2.4),
-            (1.87, 101.84, 1.6),
-            (-0.54, 78.03, 3.4),
-            (-8.83, 44.01, 2.4),
-            (-8.11, 21.11, 1.6),
-            (16.44, 0.88, 3.4),
-            (29.05, -11.96, 2.4),
-            (58.14, -14.97, 1.6),
-            (68.06, 5.09, 3.4),
-            (86.6, 30.95, 2.4),
+            (82.0, 78.0, 3.4),
+            (89.0, 88.4, 2.3),
+            (93.6, 97.7, 1.5),
+            (73.9, 94.6, 2.8),
+            (71.4, 103.9, 1.9),
+            (61.1, 90.9, 3.4),
+            (53.0, 97.1, 2.3),
+            (35.5, 94.2, 1.5),
+            (46.3, 84.1, 2.8),
+            (35.3, 74.3, 1.9),
+            (51.0, 73.3, 3.4),
+            (48.6, 61.6, 2.3),
+            (48.0, 51.5, 1.5),
+            (65.3, 60.2, 2.8),
+            (71.4, 52.1, 1.9),
+            (75.9, 67.3, 3.4),
+            (85.9, 63.8, 2.3),
+            (101.2, 71.6, 1.5),
         )
     )
     return (
         "<svg class='oob-pop' viewBox='0 0 80 100' aria-hidden='true' focusable='false'><defs>"
         "<radialGradient id='oob-o-film' cx='50%' cy='50%' r='50%'>"
-        "<stop offset='0%' stop-color='#0B0B10' stop-opacity='0.78'/>"
-        "<stop offset='70%' stop-color='#0B0B10' stop-opacity='0.92'/>"
-        "<stop offset='88%' stop-color='#2A1A4A' stop-opacity='1'/>"
-        "<stop offset='100%' stop-color='#0B0B10' stop-opacity='1'/></radialGradient>"
-        "<linearGradient id='oob-o-rim' x1='0' y1='0' x2='1' y2='1'>"
-        "<stop offset='0%' stop-color='#FF2D55'/><stop offset='50%' stop-color='#BF5AF2'/>"
-        "<stop offset='100%' stop-color='#7B5CFF'/></linearGradient></defs>"
-        "<g class='ring'>"
+        "<stop offset='0%' stop-color='#ffffff' stop-opacity='0.02'/>"
+        "<stop offset='70%' stop-color='#C9B6FF' stop-opacity='0.08'/>"
+        "<stop offset='92%' stop-color='#ffffff' stop-opacity='0.30'/>"
+        "<stop offset='100%' stop-color='#ffffff' stop-opacity='0.55'/></radialGradient>"
+        "<linearGradient id='oob-o-iris' x1='0' y1='0' x2='1' y2='1'>"
+        "<stop offset='0%' stop-color='#FF7AC8'/><stop offset='22%' stop-color='#B36BFF'/>"
+        "<stop offset='45%' stop-color='#5AA8FF'/><stop offset='62%' stop-color='#FFE27A'/>"
+        "<stop offset='80%' stop-color='#FF6FA8'/><stop offset='100%' stop-color='#8F7BFF'/>"
+        "</linearGradient>"
+        "<filter id='oob-o-soft' x='-30%' y='-30%' width='160%' height='160%'>"
+        "<feGaussianBlur stdDeviation='1.6'/></filter>"
+        "<filter id='oob-o-mist' x='-50%' y='-50%' width='200%' height='200%'>"
+        "<feGaussianBlur stdDeviation='5'/></filter></defs>"
+        "<g class='bubble'>"
         "<ellipse cx='40' cy='52' rx='30' ry='40' fill='url(#oob-o-film)'/>"
-        # a faint iridescent sheen just inside the rim
-        "<ellipse cx='40' cy='52' rx='17' ry='27' fill='none' stroke='url(#oob-o-rim)' "
-        "stroke-width='1.6' opacity='0.5'/>"
-        # torn rim: thin iridescent arcs drifting outwards
-        # rim as thick as the strokes of BUBBLE (~14 px on desktop = 24 units here)
-        f"<g fill='none' stroke='#0B0B10' stroke-width='24' stroke-linecap='round'>"
-        f"{arcs}</g>"
-        # highlight of the light source on the film
-        "<ellipse cx='31' cy='34' rx='5.5' ry='3' fill='#fff' opacity='0.55' "
-        "transform='rotate(-40 31 34)'/>"
-        "<circle cx='27' cy='44' r='1.4' fill='#fff' opacity='0.4'/>"
-        "</g>"
-        f"<g class='drops' fill='#0B0B10'>{drops}"
-        "<g stroke='#0B0B10' stroke-width='3.2' stroke-linecap='round'>"
-        + "".join(
-            f"<line x1='{a}' y1='{b}' x2='{c}' y2='{d}'/>"
-            for a, b, c, d in (
-                (82.23, 69.3, 90.79, 72.02),
-                (66.1, 97.3, 71.39, 104.42),
-                (40.0, 108.0, 40.0, 116.8),
-                (13.9, 97.3, 8.61, 104.42),
-                (-2.23, 69.3, -10.79, 72.02),
-                (-2.23, 34.7, -10.79, 31.98),
-                (13.9, 6.7, 8.61, -0.42),
-                (40.0, -4.0, 40.0, -12.8),
-                (66.1, 6.7, 71.39, -0.42),
-                (82.23, 34.7, 90.79, 31.98),
-            )
-        )
-        + "</g></g></svg>"
+        # iridescent bands along the rim, softly blurred
+        "<ellipse cx='40' cy='52' rx='27.5' ry='37.5' fill='none' stroke='url(#oob-o-iris)' "
+        "stroke-width='6' opacity='0.85' filter='url(#oob-o-soft)'/>"
+        "<ellipse cx='40' cy='52' rx='30' ry='40' fill='none' stroke='#ffffff' "
+        "stroke-opacity='0.55' stroke-width='1'/>"
+        # white crescents of reflected light (upper left, lower right)
+        "<g fill='none' stroke='#fff' stroke-linecap='round' filter='url(#oob-o-soft)'>"
+        "<path d='M 17 40 A 25 34 0 0 1 36 18' stroke-width='4' opacity='0.85'/>"
+        "<path d='M 62 66 A 25 34 0 0 1 44 87' stroke-width='3' opacity='0.55'/></g>"
+        "<ellipse cx='26' cy='28' rx='3.2' ry='1.8' fill='#fff' transform='rotate(-40 26 28)'/>"
+        f"{sparkles}</g>"
+        "<ellipse class='mist' cx='70' cy='82' rx='16' ry='12' fill='#EDE6FF' "
+        "filter='url(#oob-o-mist)'/>"
+        f"<g class='splash'>{tiny}</g></svg>"
     )
 
 
