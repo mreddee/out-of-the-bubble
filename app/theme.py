@@ -9,7 +9,10 @@ Every artist name goes through ``html.escape``: names come from MusicBrainz, not
 
 from __future__ import annotations
 
+import base64
+import functools
 from html import escape
+from pathlib import Path
 
 # Gradient pairs for artist "covers"; an artist always gets the same one (by id).
 COVER_GRADIENTS = (
@@ -113,41 +116,10 @@ p, li { line-height: 1.5; }
 .oob-title-small { font-size: clamp(2.6rem, 11vw, 4.6rem); }
 .oob-title-big { font-size: clamp(3.3rem, 16vw, 6.4rem); margin-top: -0.02em; }
 /* the O of "Out": a black bubble, same outline and glow, caught while popping */
-.oob-pop { height: 0.78em; width: 0.62em; overflow: visible; margin-right: 0.03em;
-           transform: skewX(-9deg); flex: 0 0 auto;
-           filter: drop-shadow(0 0 6px rgba(170, 150, 255, 0.45)); }
-/* the life of a soap bubble, ~5 s loop: whole and wobbling, a hole opens at the lower right
-   (spray of tiny bubbles and mist), the film collapses like a dome and vanishes, it forms
-   again */
-.oob-pop .bubble { transform-box: view-box; transform-origin: 40px 92px;
-                   animation: oob-bubble 5s ease-in-out infinite; }
-.oob-pop .splash { transform-box: view-box; transform-origin: 66px 78px; opacity: 0;
-                   animation: oob-splash 5s ease-out infinite; }
-.oob-pop .mist { opacity: 0; animation: oob-mist 5s ease-out infinite; }
-@keyframes oob-bubble {
-  0% { opacity: 0; transform: scale(0.55); }
-  10% { opacity: 1; transform: scale(1); }
-  30% { transform: scale(1.02, 0.98); }
-  45% { transform: scale(0.98, 1.02); }
-  56% { opacity: 1; transform: scale(1); }
-  64% { opacity: 0.85; transform: translateY(4px) scale(1.04, 0.72); }
-  74% { opacity: 0; transform: translateY(10px) scale(1.1, 0.35); }
-  100% { opacity: 0; transform: scale(0.55); }
-}
-@keyframes oob-splash {
-  0%, 55% { opacity: 0; transform: scale(0.25); }
-  58% { opacity: 1; transform: scale(0.6); }
-  70% { opacity: 0.9; }
-  84% { opacity: 0; transform: scale(1.25); }
-  100% { opacity: 0; transform: scale(1.25); }
-}
-@keyframes oob-mist {
-  0%, 56% { opacity: 0; }
-  64% { opacity: 0.75; }
-  88%, 100% { opacity: 0; }
-}
+.oob-pop { height: 0.9em; width: auto; flex: 0 0 auto; margin: 0 0.08em 0 -0.04em;
+           transform: translateY(0.02em); }
 @media (prefers-reduced-motion: reduce) {
-  .oob-pop .bubble, .oob-pop .splash, .oob-pop .mist, .oob-blobs span { animation: none; }
+  .oob-blobs span { animation: none; }
 }
 .oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
                margin: 1.2rem 0 0; }
@@ -205,7 +177,9 @@ p, li { line-height: 1.5; }
 
 /* ---------------------------------------------------------------- buttons */
 .stButton button, .stLinkButton a {
-  border-radius: 999px; border: 1px solid var(--oob-line); background: var(--oob-glass);
+  /* rounded rectangles, not pills: browsers ignore clicks on the corners a large radius
+     cuts away, so the whole visible button stays clickable */
+  border-radius: 14px; border: 1px solid var(--oob-line); background: var(--oob-glass);
   color: var(--oob-text); font-weight: 600; transition: transform 0.12s ease;
 }
 .stButton button:hover, .stLinkButton a:hover {
@@ -255,7 +229,7 @@ p, li { line-height: 1.5; }
   background: var(--oob-glass); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
   padding: 0.35rem 0.4rem; margin-bottom: 0.4rem;
 }
-.oob-card-head { display: flex; align-items: center; gap: 0.95rem; }
+.oob-card-head { display: flex; align-items: center; gap: 0.95rem; margin-bottom: 0.7rem; }
 .oob-rank {
   font-family: var(--oob-display); font-weight: 900; font-size: 1.9rem; letter-spacing: -0.05em;
   min-width: 2.4rem; color: rgba(255, 255, 255, 0.35); flex: 0 0 auto; white-space: nowrap;
@@ -295,90 +269,16 @@ p, li { line-height: 1.5; }
 """
 
 
+_O_IMAGE = Path(__file__).parent / "assets" / "o_bubble.png"
+
+
+@functools.cache
 def popping_o() -> str:
-    """The O of "Out" as a soap bubble going through its life in a loop (CSS animates it):
-    a clear film with iridescent rim and white crescent highlights, a hole opening at the
-    lower right with a spray of tiny bubbles and mist, the film collapsing like a dome, and
-    the bubble forming again. Without motion it stays whole."""
-    tiny = "".join(
-        f"<circle cx='{x}' cy='{y}' r='{r}' fill='rgba(255,255,255,0.18)' "
-        f"stroke='#F4F0FF' stroke-opacity='1' stroke-width='0.8'/>"
-        f"<circle cx='{x - r * 0.35:.2f}' cy='{y - r * 0.35:.2f}' r='{r * 0.3:.2f}' fill='#fff'/>"
-        for x, y, r in (
-            (76.0, 78.0, 2.6),
-            (80.5, 86.0, 1.7),
-            (83.0, 93.3, 1.1),
-            (69.0, 89.4, 2.0),
-            (66.0, 87.0, 2.6),
-            (57.1, 91.0, 1.7),
-            (49.0, 93.3, 1.1),
-            (53.4, 80.7, 2.0),
-            (56.0, 78.0, 2.6),
-            (51.5, 70.0, 1.7),
-            (49.0, 62.7, 1.1),
-            (63.0, 66.6, 2.0),
-            (66.0, 69.0, 2.6),
-            (74.9, 65.0, 1.7),
-            (83.0, 62.7, 1.1),
-            (78.6, 75.3, 2.0),
-        )
-    )
-    sparkles = "".join(
-        f"<circle cx='{x}' cy='{y}' r='{r}' fill='#fff' opacity='0.8'/>"
-        for x, y, r in (
-            (82.0, 78.0, 3.4),
-            (89.0, 88.4, 2.3),
-            (93.6, 97.7, 1.5),
-            (73.9, 94.6, 2.8),
-            (71.4, 103.9, 1.9),
-            (61.1, 90.9, 3.4),
-            (53.0, 97.1, 2.3),
-            (35.5, 94.2, 1.5),
-            (46.3, 84.1, 2.8),
-            (35.3, 74.3, 1.9),
-            (51.0, 73.3, 3.4),
-            (48.6, 61.6, 2.3),
-            (48.0, 51.5, 1.5),
-            (65.3, 60.2, 2.8),
-            (71.4, 52.1, 1.9),
-            (75.9, 67.3, 3.4),
-            (85.9, 63.8, 2.3),
-            (101.2, 71.6, 1.5),
-        )
-    )
-    return (
-        "<svg class='oob-pop' viewBox='0 0 80 100' aria-hidden='true' focusable='false'><defs>"
-        "<radialGradient id='oob-o-film' cx='50%' cy='50%' r='50%'>"
-        "<stop offset='0%' stop-color='#ffffff' stop-opacity='0.02'/>"
-        "<stop offset='70%' stop-color='#C9B6FF' stop-opacity='0.08'/>"
-        "<stop offset='92%' stop-color='#ffffff' stop-opacity='0.30'/>"
-        "<stop offset='100%' stop-color='#ffffff' stop-opacity='0.55'/></radialGradient>"
-        "<linearGradient id='oob-o-iris' x1='0' y1='0' x2='1' y2='1'>"
-        "<stop offset='0%' stop-color='#FF7AC8'/><stop offset='22%' stop-color='#B36BFF'/>"
-        "<stop offset='45%' stop-color='#5AA8FF'/><stop offset='62%' stop-color='#FFE27A'/>"
-        "<stop offset='80%' stop-color='#FF6FA8'/><stop offset='100%' stop-color='#8F7BFF'/>"
-        "</linearGradient>"
-        "<filter id='oob-o-soft' x='-30%' y='-30%' width='160%' height='160%'>"
-        "<feGaussianBlur stdDeviation='1.6'/></filter>"
-        "<filter id='oob-o-mist' x='-50%' y='-50%' width='200%' height='200%'>"
-        "<feGaussianBlur stdDeviation='5'/></filter></defs>"
-        "<g class='bubble'>"
-        "<ellipse cx='40' cy='52' rx='30' ry='40' fill='url(#oob-o-film)'/>"
-        # iridescent bands along the rim, softly blurred
-        "<ellipse cx='40' cy='52' rx='27.5' ry='37.5' fill='none' stroke='url(#oob-o-iris)' "
-        "stroke-width='6' opacity='0.85' filter='url(#oob-o-soft)'/>"
-        "<ellipse cx='40' cy='52' rx='30' ry='40' fill='none' stroke='#ffffff' "
-        "stroke-opacity='0.55' stroke-width='1'/>"
-        # white crescents of reflected light (upper left, lower right)
-        "<g fill='none' stroke='#fff' stroke-linecap='round' filter='url(#oob-o-soft)'>"
-        "<path d='M 17 40 A 25 34 0 0 1 36 18' stroke-width='4' opacity='0.85'/>"
-        "<path d='M 62 66 A 25 34 0 0 1 44 87' stroke-width='3' opacity='0.55'/></g>"
-        "<ellipse cx='26' cy='28' rx='3.2' ry='1.8' fill='#fff' transform='rotate(-40 26 28)'/>"
-        f"{sparkles}</g>"
-        "<ellipse class='mist' cx='70' cy='82' rx='16' ry='12' fill='#EDE6FF' "
-        "filter='url(#oob-o-mist)'/>"
-        f"<g class='splash'>{tiny}</g></svg>"
-    )
+    """The O of "Out": a still picture of a soap bubble popping (``assets/o_bubble.png``,
+    dark background made transparent), embedded as a data URI so Streamlit needs no static
+    file serving."""
+    data = base64.b64encode(_O_IMAGE.read_bytes()).decode("ascii")
+    return f"<img class='oob-pop' src='data:image/png;base64,{data}' alt='' aria-hidden='true'/>"
 
 
 def bubble_title(rest: str = "ut of the", word: str = "Bubble") -> str:
@@ -394,11 +294,9 @@ def bubble_title(rest: str = "ut of the", word: str = "Bubble") -> str:
     )
 
 
-def step_header(number: int, title: str) -> str:
-    return (
-        f"<div class='oob-step'><span class='oob-step-num'>{number:02d}</span>"
-        f"<span class='oob-step-title'>{escape(title)}</span></div>"
-    )
+def step_header(number: int | None, title: str) -> str:
+    num = f"<span class='oob-step-num'>{number}</span>" if number is not None else ""
+    return f"<div class='oob-step'>{num}<span class='oob-step-title'>{escape(title)}</span></div>"
 
 
 def initials(name: str) -> str:
@@ -419,10 +317,11 @@ def cover(artist_id: int, name: str) -> str:
     )
 
 
-def card_head(rank: int, artist_id: int, name: str, meta: str) -> str:
+def card_head(rank: int | None, artist_id: int, name: str, meta: str) -> str:
+    rank_html = f"<div class='oob-rank'>{rank}</div>" if rank is not None else ""
     return (
-        f"<div class='oob-card-head'><div class='oob-rank'>{rank:02d}</div>"
-        f"{cover(artist_id, name)}<div><div class='oob-name'>{escape(name)}</div>"
+        f"<div class='oob-card-head'>{rank_html}{cover(artist_id, name)}"
+        f"<div><div class='oob-name'>{escape(name)}</div>"
         f"<div class='oob-muted'>{escape(meta)}</div></div></div>"
     )
 

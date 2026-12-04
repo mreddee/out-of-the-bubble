@@ -24,7 +24,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # `app` importa
 
 from app import theme  # noqa: E402
 from app.core.data import ServingData  # noqa: E402
-from app.core.recommend import TIERS, ArtistInfo, Suggestion, explain, recommend  # noqa: E402
+from app.core.recommend import (  # noqa: E402
+    TIERS,
+    ArtistInfo,
+    Suggestion,
+    explain,
+    recommend,
+    refill,
+    stepping_stones,
+)
 from app.db import Feedback, new_session_id, save_feedback  # noqa: E402
 
 DEFAULT_REPO = "Eddeee/out-of-the-bubble-data"
@@ -34,9 +42,11 @@ DISTANCES = {
     "far": ("Far", "surprise me, with a thread"),
 }
 TIER_LABELS = {
-    "less_known": ("Less known", "200–999 listeners"),
-    "niche": ("Niche", "50–199 listeners"),
-    "hidden_gems": ("Hidden gems", "20–49 listeners"),
+    # no listener counts: ours come from ListenBrainz users and would not match any
+    # streaming service, so the tiers are described in words
+    "less_known": ("Less known", "known in their scene, rarely on big playlists"),
+    "niche": ("Niche", "a small, devoted following"),
+    "hidden_gems": ("Hidden gems", "barely discovered yet"),
 }
 FEEDBACK = {"like": "👍 Like", "not_for_me": "👎 Not for me", "already_knew": "🙃 Already knew it"}
 MIN_SEEDS, MAX_SEEDS = 3, 5
@@ -67,7 +77,8 @@ def label(a: ArtistInfo) -> str:
 
 
 def meta_line(a: ArtistInfo) -> str:
-    parts = [a.top_genre, a.country, f"~{a.listeners:,} listeners on ListenBrainz"]
+    tier = TIER_LABELS.get(a.tier, (None, None))[1]
+    parts = [a.top_genre, a.country, tier]
     return " · ".join(p for p in parts if p)
 
 
@@ -87,6 +98,10 @@ def init_state() -> None:
     st.session_state.setdefault("results", None)  # dict: title, seeds, distance, tier, items
     st.session_state.setdefault("feedback", {})  # artist_id -> value
     st.session_state.setdefault("shown", set())
+    st.session_state.setdefault("round", 0)  # reshuffles repeated searches
+    # Streamlit forgets a widget's value while the widget is not on screen (the results page),
+    # so the answers are kept here and handed back to the radios on the way back.
+    st.session_state.setdefault("answers", {"distance": "near", "tier": TIERS[0]})
 
 
 # --------------------------------------------------------------------------- screen 1
@@ -100,6 +115,8 @@ def add_seed(artist_id: int) -> None:
 
 
 def screen_questions(data: ServingData) -> None:
+    for key, value in st.session_state.answers.items():
+        st.session_state.setdefault(key, value)
     st.markdown(theme.bubble_title(), unsafe_allow_html=True)
     st.markdown(
         "<p class='oob-tagline' style='text-align:center'>Lesser-known artists connected to "
@@ -168,16 +185,23 @@ def screen_questions(data: ServingData) -> None:
 
 
 def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: str) -> None:
-    exclude = set(st.session_state.shown) | set(st.session_state.seeds)
-    items = recommend(
-        seeds,
-        distance,
-        tier,
-        data.neighbors_of,
-        data.artists,
-        exclude=exclude,
-        related=data.related,
-    )
+    def suggest(exclude: set[int]) -> list[Suggestion]:
+        return recommend(
+            seeds,
+            distance,
+            tier,
+            data.neighbors_of,
+            data.artists,
+            exclude=exclude,
+            related=data.related,
+        )
+
+    known = set(st.session_state.seeds) | set(seeds)
+    items = suggest(set(st.session_state.shown) | known)
+    if len(items) < 8:  # the same search again: top up with earlier ones, reshuffled
+        items = refill(items, suggest(known), round_=st.session_state.round)
+    st.session_state.round += 1
+    st.session_state.answers = {"distance": distance, "tier": tier}
     st.session_state.shown |= {s.artist_id for s in items}
     st.session_state.results = {
         "title": title,
@@ -226,6 +250,12 @@ def screen_results(data: ServingData) -> None:
         f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
     )
+    bridge_note = "The name in the middle of each path is the stepping stone: an artist "
+    bridge_note += "your favourites' listeners also play, leading to the suggestion."
+    if r["distance"] != "near":
+        bridge_note += " Stepping stones are one step closer to your artists, so they show up "
+        bridge_note += "under Near rather than here; the ones in your tier are listed at the end."
+    st.markdown(f"<div class='oob-why'>{escape(bridge_note)}</div>", unsafe_allow_html=True)
     st.write("")
     if not r["items"]:
         st.info(
@@ -262,6 +292,25 @@ def screen_results(data: ServingData) -> None:
             ):
                 run(data, [s.artist_id], r["distance"], r["tier"], title=f"More like {a.name}")
                 st.rerun()
+
+    stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
+    if stones:
+        st.markdown(
+            theme.step_header(None, "Stepping stones in your tier")
+            + "<div class='oob-why'>They connect your artists to the suggestions above and are "
+            f"{escape(TIER_LABELS[r['tier']][0].lower())} too, just one step closer to what "
+            "you already know.</div>",
+            unsafe_allow_html=True,
+        )
+        for a_id in stones:
+            a = data.artists[a_id]
+            with st.container(border=True):
+                st.markdown(
+                    theme.card_head(None, a_id, a.name, meta_line(a)), unsafe_allow_html=True
+                )
+                cols = st.columns(4)
+                for col, (name, url) in zip(cols, listen_links(a).items(), strict=True):
+                    col.link_button(name, url, use_container_width=True)
 
     st.markdown(
         "<div class='oob-footer'>Listening data: ListenBrainz (CC0). Artist data: MusicBrainz "

@@ -7,7 +7,16 @@ import pyarrow.parquet as pq
 import pytest
 
 from app.core.data import SearchKey, ServingData, fold, normalize
-from app.core.recommend import ArtistInfo, explain, recommend
+from app.core.recommend import (
+    BRIDGE_TEMPLATES,
+    ArtistInfo,
+    Suggestion,
+    explain,
+    explanation,
+    recommend,
+    refill,
+    stepping_stones,
+)
 
 # Graph: seed 0 -> {1, 2} (direct), 1 -> {3, 4}, 2 -> {5}, 3 -> {6}, 4 -> {7}.
 # Ids 10/11 are direct neighbors of the seed, very similar to each other (MMR test).
@@ -279,3 +288,33 @@ def test_search_skips_corrections_after_an_exact_match() -> None:
     data = _search_data([("The Beatles", 20000), ("The Beaches", 5000)])
     assert [a.name for a in data.search("the beatles")] == ["The Beatles"]
     assert [a.name for a in data.search("the beatels")][0] == "The Beatles"
+
+
+def test_explanations_vary_but_are_stable() -> None:
+    names = ["Beirut", "Andrew Bird", "Rogue Wave"]
+    texts = {explanation(names, key) for key in range(len(BRIDGE_TEMPLATES))}
+    assert len(texts) == len(BRIDGE_TEMPLATES) == 10
+    assert all(all(n in t for n in names) for t in texts)
+    assert explanation(names, 3) == explanation(names, 3)
+    assert "Beirut" in explanation(["Beirut", "X"], 1) and "X" in explanation(["Beirut", "X"], 1)
+    assert "Y" in explanation(["A", "X", "Y", "Z"], 2)
+
+
+def test_refill_never_leaves_a_repeated_search_empty() -> None:
+    old = [Suggestion(i, 1.0, (0, i), (0.5,)) for i in range(1, 9)]
+    new = [Suggestion(20, 1.0, (0, 20), (0.5,))]
+    assert [s.artist_id for s in refill([], old, round_=0)] == list(range(1, 9))
+    assert [s.artist_id for s in refill([], old, round_=3)] == [4, 5, 6, 7, 8, 1, 2, 3]
+    assert [s.artist_id for s in refill(new, old)][:2] == [20, 1]
+    assert len(refill(new, old)) == 8
+
+
+def test_stepping_stones_are_intermediates_of_the_tier() -> None:
+    artists = {
+        i: ArtistInfo(i, f"m{i}", f"A{i}", 100, t)
+        for i, t in [(0, "mainstream"), (1, "less_known"), (2, "mainstream"), (3, "less_known")]
+    }
+    sugg = [Suggestion(3, 1.0, (0, 1, 3), (0.5, 0.5)), Suggestion(1, 1.0, (0, 2, 1), (0.5, 0.5))]
+    assert stepping_stones(sugg, "less_known", artists) == []  # 1 is already suggested
+    assert stepping_stones(sugg[:1], "less_known", artists) == [1]
+    assert stepping_stones(sugg[:1], "less_known", artists, exclude={1}) == []

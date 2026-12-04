@@ -218,14 +218,77 @@ def explain(
         if bridge is not None:
             path = (bridge.seed, bridge.via, bridge.candidate)
     names = [artists[a].name if a in artists else str(a) for a in path]
+    return path, explanation(names, suggestion.artist_id)
+
+
+# One-line explanations; the template is picked by the suggested artist's id, so the same
+# suggestion always gets the same sentence while a list of 8 reads varied.
+DIRECT_TEMPLATES = (
+    "Listeners of {a} also play {c}.",
+    "{c} shows up again and again in the playlists of {a} fans.",
+    "People who love {a} keep coming back to {c}.",
+    "{a} and {c} share a surprising number of listeners.",
+)
+BRIDGE_TEMPLATES = (
+    "Fans of {a} often play {b}, whose listeners also love {c}.",
+    "From {a} to {b}, and from {b} to {c}: one shared audience at a time.",
+    "{b} is the bridge: loved by {a} fans, and a favourite among {c} listeners.",
+    "Many {a} listeners have {b} in rotation, and {b}'s crowd has found {c}.",
+    "Follow the {a} crowd to {b}, then one more step to {c}.",
+    "{c} sits right next to {b}, a regular in the {a} listener's library.",
+    "If {a} led you to {b}, {c} is where {b}'s listeners went next.",
+    "The listeners {a} and {b} have in common point straight at {c}.",
+    "{a} fans already know {b}; {b} fans are quietly playing {c}.",
+    "Start at {a}, pass through {b}, land on {c}: each step is a shared audience.",
+)
+CHAIN_TEMPLATES = (
+    "From {a} through {mid}: a longer chain of shared listeners leads to {c}.",
+    "A few hops away: {a}, then {mid}, and finally {c}.",
+    "Follow the trail from {a} via {mid} and you reach {c}.",
+)
+
+
+def explanation(names: list[str], key: int) -> str:
+    """Sentence for a path of artist names (seed, intermediates..., suggestion)."""
+    a, c = names[0], names[-1]
     if len(names) == 2:
-        text = f"Listeners of {names[0]} also play {names[1]}."
-    elif len(names) == 3:
-        text = f"Fans of {names[0]} often play {names[1]}, whose listeners also love {names[2]}."
-    else:
-        middle = " and ".join(names[1:-1])
-        text = (
-            f"From {names[0]} through {middle}: "
-            f"a longer chain of shared listeners leads to {names[-1]}."
-        )
-    return path, text
+        return DIRECT_TEMPLATES[key % len(DIRECT_TEMPLATES)].format(a=a, c=c)
+    if len(names) == 3:
+        return BRIDGE_TEMPLATES[key % len(BRIDGE_TEMPLATES)].format(a=a, b=names[1], c=c)
+    mid = " and ".join(names[1:-1])
+    return CHAIN_TEMPLATES[key % len(CHAIN_TEMPLATES)].format(a=a, mid=mid, c=c)
+
+
+def refill(
+    fresh: list[Suggestion], previous: list[Suggestion], k: int = 8, round_: int = 0
+) -> list[Suggestion]:
+    """Top up ``fresh`` suggestions with ones already shown, so a repeated search is never
+    empty: new artists first, then earlier ones in a different (deterministic) order each round.
+    """
+    seen = {s.artist_id for s in fresh}
+    older = [s for s in previous if s.artist_id not in seen]
+    if older:
+        shift = round_ % len(older)
+        older = older[shift:] + older[:shift]
+    return (fresh + older)[:k]
+
+
+def stepping_stones(
+    suggestions: Iterable[Suggestion],
+    tier: str,
+    artists: Mapping[int, ArtistInfo],
+    exclude: Collection[int] = (),
+) -> list[int]:
+    """Intermediate artists of the chosen tier that are not suggested themselves.
+
+    In ``sideways`` / ``far`` they are excluded on purpose (they are fewer hops away, so they
+    belong to ``near``), but they are still worth showing as the bridges they are.
+    """
+    shown = {s.artist_id for s in suggestions} | set(exclude)
+    out: list[int] = []
+    for s in suggestions:
+        for a in s.path[1:-1]:
+            info = artists.get(a)
+            if info is not None and info.tier == tier and a not in shown and a not in out:
+                out.append(a)
+    return out

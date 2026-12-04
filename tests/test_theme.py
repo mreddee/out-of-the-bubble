@@ -39,4 +39,10 @@ def test_initials() -> None:
 
 def test_cover_color_is_stable_per_artist() -> None:
     assert cover(3, "X") == cover(3, "X") and cover(3, "X") != cover(4, "X")
-    assert step_header(2, "Far").startswith("<div class='oob-step'><span class='oob-step-num'>02")
+    assert step_header(2, "Far").startswith("<div class='oob-step'><span class='oob-step-num'>2<")
+    assert "oob-step-num" not in step_header(None, "Far")
+
+
+def test_the_o_is_the_embedded_bubble_picture() -> None:
+    html = bubble_title()
+    assert "<img class='oob-pop' src='data:image/png;base64," in html
