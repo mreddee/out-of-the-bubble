@@ -24,8 +24,8 @@ def test_bubble_title_has_a_popping_o_and_an_accessible_name() -> None:
     assert (
         "class='oob-pop'" in html
         and ">ut of the</span>" in html
-        and "oob-title-hand" in html
-        and ">Bubble</span>" in html
+        and "class='oob-tube'" in html
+        and ">Bubble</text>" in html
     )
 
 

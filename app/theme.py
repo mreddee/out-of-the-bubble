@@ -25,7 +25,7 @@ COVER_GRADIENTS = (
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Barlow+Condensed:ital,wght@1,900&family=Permanent+Marker&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Barlow+Condensed:ital,wght@1,900&family=Sacramento&display=swap');
 
 :root {
   --oob-bg: #0A0A0F;
@@ -112,18 +112,10 @@ p, li { line-height: 1.5; }
 .oob-title-line * { font-family: inherit !important; }
 .oob-title-small { font-size: clamp(2.6rem, 11vw, 4.6rem); }
 .oob-title-big { font-size: clamp(4.4rem, 22vw, 8.6rem); margin-top: -0.04em; }
-/* "Bubble": handwritten in marker, warm colors, soft edges (no outline, no lilac halo) */
-.oob-title-line.oob-title-hand {
-  font-family: "Permanent Marker", "Marker Felt", cursive !important;
-  font-style: normal; font-weight: 400; text-transform: none; letter-spacing: 0.01em;
-  font-size: clamp(4rem, 19vw, 7.6rem); line-height: 1; margin-top: 0.02em;
-  color: transparent; background: linear-gradient(100deg, #FF4F8B 10%, #FF8A5C 55%, #FFC15E 95%);
-  -webkit-background-clip: text; background-clip: text;
-  text-shadow: none; transform: rotate(-4deg);
-  filter: blur(1.1px) drop-shadow(0 0 10px rgba(255, 110, 130, 0.55))
-          drop-shadow(0 0 26px rgba(255, 140, 90, 0.35));
-}
-.oob-title-hand span { padding: 0 0.12em; }
+/* "Bubble": one continuous glossy tube in a monoline script, pastel rainbow, soft edges */
+.oob-tube { display: block; width: min(100%, 560px); height: auto; margin: -0.3rem auto 0;
+            overflow: visible; filter: blur(0.5px); }
+.oob-tube text { font-family: "Sacramento", "Snell Roundhand", cursive !important; }
 /* the O of "Out": a black bubble, same outline and glow, caught while popping */
 .oob-pop { height: 0.78em; width: 0.62em; overflow: visible; margin-right: 0.03em;
            transform: skewX(-9deg); flex: 0 0 auto;
@@ -304,6 +296,44 @@ def popping_o() -> str:
     )
 
 
+def tube_word(word: str = "Bubble") -> str:
+    """``word`` as one glossy tube: a monoline script traced with a thick round stroke, a
+    pastel rainbow along it, and an SVG filter for the highlight on top of the tube, the
+    shade underneath and a soft colored glow."""
+    w = escape(word)
+    stops = ("#A9BDF2", "#5FD6B4", "#F1D45E", "#F49A5E", "#F07BAA", "#9161F0", "#B7B5F6")
+    gradient = "".join(
+        f"<stop offset='{i / (len(stops) - 1):.2f}' stop-color='{c}'/>" for i, c in enumerate(stops)
+    )
+    text = (
+        "<text x='300' y='150' text-anchor='middle' font-size='190' fill='none' "
+        "stroke='url(#oob-rainbow)' stroke-width='12' stroke-linecap='round' "
+        f"stroke-linejoin='round'>{w}</text>"
+    )
+    return (
+        "<svg class='oob-tube' viewBox='0 0 600 220' aria-hidden='true' focusable='false'><defs>"
+        f"<linearGradient id='oob-rainbow' x1='0' y1='0' x2='1' y2='0'>{gradient}</linearGradient>"
+        "<filter id='oob-tube-3d' x='-10%' y='-20%' width='120%' height='150%' "
+        "color-interpolation-filters='sRGB'>"
+        # the tube's volume: highlight along the top, shade along the bottom
+        "<feGaussianBlur in='SourceAlpha' stdDeviation='3' result='bump'/>"
+        "<feSpecularLighting in='bump' surfaceScale='4' specularConstant='0.9' "
+        "specularExponent='26' lighting-color='#ffffff' result='spec'>"
+        "<feDistantLight azimuth='250' elevation='50'/></feSpecularLighting>"
+        "<feComposite in='spec' in2='SourceAlpha' operator='in' result='gloss'/>"
+        "<feOffset in='SourceAlpha' dx='0' dy='-3' result='up'/>"
+        "<feComposite in='SourceAlpha' in2='up' operator='out' result='under'/>"
+        "<feGaussianBlur in='under' stdDeviation='1.6' result='underSoft'/>"
+        "<feComposite in='underSoft' in2='SourceAlpha' operator='in' result='underIn'/>"
+        "<feFlood flood-color='#1a1030' flood-opacity='0.35'/>"
+        "<feComposite in2='underIn' operator='in' result='shade'/>"
+        "<feGaussianBlur in='SourceGraphic' stdDeviation='9' result='glow'/>"
+        "<feMerge><feMergeNode in='glow'/><feMergeNode in='SourceGraphic'/>"
+        "<feMergeNode in='shade'/><feMergeNode in='gloss'/></feMerge></filter></defs>"
+        f"<g filter='url(#oob-tube-3d)'>{text}</g></svg>"
+    )
+
+
 def bubble_title(rest: str = "ut of the", word: str = "Bubble") -> str:
     """Hero banner: a popping-bubble O + ``rest`` on the first line, ``word`` big below."""
     return (
@@ -312,8 +342,7 @@ def bubble_title(rest: str = "ut of the", word: str = "Bubble") -> str:
         "<div class='oob-blobs' aria-hidden='true'>" + "<span></span>" * 8 + "</div>"
         f"<div class='oob-title-line oob-title-small' aria-hidden='true'>{popping_o()}"
         f"<span>{escape(rest)}</span></div>"
-        f"<div class='oob-title-line oob-title-hand' aria-hidden='true'>"
-        f"<span>{escape(word)}</span></div>"
+        f"{tube_word(word)}"
         "</div>"
     )
 
