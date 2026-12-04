@@ -57,72 +57,61 @@ CSS = """
 .stApp *:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded) {
   font-family: var(--oob-font);
 }
-.stApp h1, .stApp h2, .stApp h3, .stApp .oob-kicker, .stApp .oob-bubble,
+.stApp h1, .stApp h2, .stApp h3, .stApp .oob-kicker,
 .stApp .oob-step-num, .stApp .oob-step-title, .stApp .oob-results-title, .stApp .oob-rank,
 .stApp .oob-cover, .stApp .oob-name {
   font-family: var(--oob-display); letter-spacing: -0.03em;
 }
 p, li { line-height: 1.5; }
 
-/* ---------------------------------------------------------------- hero: bubbles */
-.oob-hero { text-align: center; margin: 0.5rem 0 1.6rem; }
+/* ---------------------------------------------------------------- hero */
+.oob-hero { text-align: center; margin: 0.2rem 0 1.4rem; }
 .oob-kicker {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.02em;
   font-family: var(--oob-display); font-weight: 800; letter-spacing: -0.04em;
-  font-size: clamp(2.1rem, 8vw, 3.4rem); line-height: 1; margin-bottom: 0.4rem;
+  font-size: clamp(2.3rem, 9vw, 3.6rem); line-height: 1; margin-bottom: 0.7rem;
 }
-.oob-bubbles {
-  display: flex; justify-content: center; align-items: center; flex-wrap: nowrap;
-  gap: clamp(0px, 0.6vw, 6px); padding: 0.4rem 0 0.2rem;
+/* the O of "Out": a bubble caught while popping */
+.oob-pop { width: 1.02em; height: 1.02em; overflow: visible; margin-right: 0.01em;
+           transform: translateY(0.02em); }
+.oob-pop .ring { transform-box: fill-box; transform-origin: center;
+                 animation: oob-ring 3.2s ease-in-out infinite; }
+.oob-pop .spray { transform-box: view-box; transform-origin: 72px 30px;
+                  animation: oob-spray 3.2s ease-out infinite; }
+@keyframes oob-ring {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.04) rotate(8deg); }
 }
-.oob-bubble {
-  --size: clamp(46px, 13vw, 86px);
-  position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: var(--size); height: var(--size); border-radius: 50%;
-  font-family: var(--oob-display); font-weight: 800; color: #fff;
-  font-size: calc(var(--size) * 0.5); line-height: 1;
-  text-shadow: 0 2px 14px rgba(123, 92, 255, 0.7);
-  animation: oob-float 6s ease-in-out infinite;
+@keyframes oob-spray {
+  0% { transform: scale(0.82); opacity: 0.2; }
+  35% { opacity: 1; }
+  100% { transform: scale(1.18); opacity: 0; }
 }
-/* the soap film: transparent in the middle, iridescent at the rim, with two highlights */
-.oob-bubble::before {
-  content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background:
-    radial-gradient(circle at 32% 28%, rgba(255,255,255,0.95) 0 5%, rgba(255,255,255,0) 13%),
-    radial-gradient(circle at 70% 78%, rgba(255,255,255,0.40) 0 3%, rgba(255,255,255,0) 9%),
-    conic-gradient(from 210deg, rgba(255,45,85,0.55), rgba(255,159,10,0.45),
-                   rgba(48,209,88,0.40), rgba(10,132,255,0.50), rgba(191,90,242,0.55),
-                   rgba(255,45,85,0.55));
-  -webkit-mask: radial-gradient(circle, rgba(0,0,0,0.35) 50%, #000 71%);
-          mask: radial-gradient(circle, rgba(0,0,0,0.35) 50%, #000 71%);
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.5);
+/* "Bubble" drawn by bubbles: one SVG, one small soap bubble per dot of each letter */
+.oob-word { display: block; width: min(100%, 560px); height: auto; margin: 0 auto;
+            overflow: visible; }
+.oob-dot { transform-box: fill-box; transform-origin: center;
+           animation: oob-breathe 3.6s ease-in-out infinite; }
+@keyframes oob-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1.6px) scale(1.12); }
 }
-.oob-bubble span { position: relative; z-index: 1; }
-.oob-bubble:nth-child(1) { --size: clamp(52px, 14.5vw, 96px); animation-delay: -0.4s; }
-.oob-bubble:nth-child(2) { --size: clamp(42px, 11.5vw, 76px); animation-delay: -2.1s;
-                           margin-top: 1.6rem; }
-.oob-bubble:nth-child(3) { --size: clamp(48px, 13vw, 88px); animation-delay: -3.3s; }
-.oob-bubble:nth-child(4) { --size: clamp(44px, 12vw, 80px); animation-delay: -1.2s;
-                           margin-top: -1.2rem; }
-.oob-bubble:nth-child(5) { --size: clamp(40px, 11vw, 72px); animation-delay: -4.4s;
-                           margin-top: 1rem; }
-.oob-bubble:nth-child(6) { --size: clamp(50px, 13.5vw, 90px); animation-delay: -2.8s; }
-@keyframes oob-float {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-9px) rotate(3deg); }
+@media (prefers-reduced-motion: reduce) {
+  .oob-dot, .oob-pop .ring, .oob-pop .spray { animation: none; }
 }
-@media (prefers-reduced-motion: reduce) { .oob-bubble { animation: none; } }
 .oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
-               margin: 1rem 0 0; }
+               margin: 1.2rem 0 0; }
 
 /* ---------------------------------------------------------------- steps */
-.oob-step { display: flex; align-items: baseline; gap: 0.7rem; margin: 2.2rem 0 0.7rem; }
+.oob-step { display: flex; align-items: baseline; gap: 0.6rem; margin: 2.2rem 0 0.8rem;
+            font-size: clamp(1.55rem, 6vw, 2.4rem); line-height: 1.05; }
 .oob-step-num {
-  font-family: var(--oob-display); font-weight: 900; font-size: 2.4rem; line-height: 1;
+  font-family: var(--oob-display); font-weight: 900; font-size: 1em; flex: 0 0 auto;
   letter-spacing: -0.05em; background: var(--oob-gradient);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.oob-step-title { font-family: var(--oob-display); font-weight: 800; font-size: 1.35rem;
-                  letter-spacing: -0.02em; }
+.oob-step-title { font-family: var(--oob-display); font-weight: 800; font-size: 1em;
+                  letter-spacing: -0.035em; }
 
 /* ---------------------------------------------------------------- inputs */
 [data-testid="stTextInput"] input {
@@ -256,15 +245,125 @@ p, li { line-height: 1.5; }
 """
 
 
-def bubble_title(kicker: str = "Out of the", word: str = "Bubble") -> str:
-    """The hero title: ``kicker`` in heavy type, then ``word`` one letter per bubble."""
+# 5x7 dot-matrix glyphs ("#" = a bubble); lowercase letters sit on the same baseline.
+GLYPHS = {
+    "B": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
+    "u": (".....", ".....", "#...#", "#...#", "#...#", "#..##", ".##.#"),
+    "b": ("#....", "#....", "#.##.", "##..#", "#...#", "#...#", "####."),
+    "l": ("##.", ".#.", ".#.", ".#.", ".#.", ".#.", "###"),
+    "e": (".....", ".....", ".###.", "#...#", "#####", "#....", ".###."),
+}
+# Rim colors of the bubbles, left to right (pink -> orange -> violet -> blue).
+BUBBLE_HUES = ("#FF2D55", "#FF6B3D", "#FF9F0A", "#BF5AF2", "#7B5CFF", "#0A84FF", "#64D2FF")
+CELL = 10  # SVG units between two dots
+
+
+def _jitter(*key: int) -> float:
+    """Deterministic pseudo-random number in [-1, 1] (same title on every render)."""
+    h = 2166136261
+    for k in key:
+        h = ((h ^ (k & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
+    return (h % 2001) / 1000 - 1
+
+
+def bubble_dots(word: str = "Bubble") -> list[tuple[float, float, float, int]]:
+    """Centers, radius and hue index of the bubbles that draw ``word`` (letters in GLYPHS)."""
+    dots, x0 = [], 0
+    total = sum(len(GLYPHS[ch][0]) + 1 for ch in word) - 1
+    for i, ch in enumerate(word):
+        glyph = GLYPHS[ch]
+        for row, line in enumerate(glyph):
+            for col, cell in enumerate(line):
+                if cell != "#":
+                    continue
+                x, y = x0 + col, row
+                cx = (x + 0.5) * CELL + 0.6 * _jitter(i, row, col, 1)
+                cy = (y + 0.5) * CELL + 0.6 * _jitter(i, row, col, 2)
+                r = CELL * (0.56 + 0.07 * _jitter(i, row, col, 3))
+                hue = min(len(BUBBLE_HUES) - 1, x * len(BUBBLE_HUES) // total)
+                dots.append((round(cx, 2), round(cy, 2), round(r, 2), hue))
+        x0 += len(glyph[0]) + 1
+    return dots
+
+
+def bubble_word(word: str = "Bubble") -> str:
+    """SVG of ``word`` written with small soap bubbles that breathe in a left-to-right wave."""
+    dots = bubble_dots(word)
+    width = max(cx + r for cx, _, r, _ in dots) + 4
+    height = 7 * CELL + 4
+    defs = "".join(
+        f"<radialGradient id='oob-film{i}' cx='50%' cy='50%' r='50%'>"
+        f"<stop offset='0%' stop-color='{c}' stop-opacity='0.05'/>"
+        f"<stop offset='62%' stop-color='{c}' stop-opacity='0.30'/>"
+        f"<stop offset='88%' stop-color='{c}' stop-opacity='0.95'/>"
+        f"<stop offset='100%' stop-color='#ffffff' stop-opacity='0.9'/></radialGradient>"
+        for i, c in enumerate(BUBBLE_HUES)
+    )
     bubbles = "".join(
-        f"<div class='oob-bubble'><span>{escape(letter)}</span></div>" for letter in word
+        f"<g class='oob-dot' style='animation-delay:{-3.6 + cx / width * 1.8:.2f}s'>"
+        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='url(#oob-film{hue})' "
+        f"stroke='rgba(255,255,255,0.35)' stroke-width='0.5'/>"
+        f"<circle cx='{cx - r * 0.38:.2f}' cy='{cy - r * 0.38:.2f}' r='{r * 0.24:.2f}' "
+        f"fill='#fff' opacity='0.85'/></g>"
+        for cx, cy, r, hue in dots
     )
     return (
-        f"<div class='oob-hero' role='heading' aria-level='1' aria-label='{escape(kicker)} "
-        f"{escape(word)}'><div class='oob-kicker' aria-hidden='true'>{escape(kicker)}</div>"
-        f"<div class='oob-bubbles' aria-hidden='true'>{bubbles}</div></div>"
+        f"<svg class='oob-word' viewBox='-2 -2 {width:.0f} {height}' aria-hidden='true' "
+        f"focusable='false'><defs>{defs}</defs>{bubbles}</svg>"
+    )
+
+
+def popping_o() -> str:
+    """The O of "Out" as a soap bubble that is popping.
+
+    A translucent film with a thin iridescent rim, torn open at the upper right (a
+    56-degree gap), with streaks and droplets flying out of the tear.
+    """
+    streaks = "".join(
+        f"<line x1='{a}' y1='{b}' x2='{c}' y2='{d}' stroke='#fff' stroke-width='3.2' "
+        f"stroke-linecap='round' opacity='0.9'/>"
+        for a, b, c, d in (
+            (78.9, 15.0, 85.1, 7.1),
+            (89.4, 21.2, 99.6, 13.2),
+            (92.9, 32.9, 103.0, 28.4),
+        )
+    )
+    droplets = "".join(
+        f"<circle cx='{x}' cy='{y}' r='{r}' fill='{c}'/>"
+        for x, y, r, c in (
+            (75.4, 4.3, 3.0, "#FF9F0A"),
+            (100.4, 3.4, 3.6, "#FF2D55"),
+            (111.5, 16.5, 2.4, "#FFD60A"),
+            (106.3, 38.0, 3.2, "#BF5AF2"),
+            (118.0, 6.1, 2.0, "#64D2FF"),
+        )
+    )
+    return (
+        "<svg class='oob-pop' viewBox='0 0 100 100' aria-hidden='true' focusable='false'>"
+        "<defs><linearGradient id='oob-pop-rim' x1='0' y1='1' x2='1' y2='0'>"
+        "<stop offset='0%' stop-color='#0A84FF'/><stop offset='35%' stop-color='#BF5AF2'/>"
+        "<stop offset='70%' stop-color='#FF2D55'/><stop offset='100%' stop-color='#FF9F0A'/>"
+        "</linearGradient><radialGradient id='oob-pop-film' cx='50%' cy='50%' r='50%'>"
+        "<stop offset='55%' stop-color='#BF5AF2' stop-opacity='0.04'/>"
+        "<stop offset='100%' stop-color='#FF2D55' stop-opacity='0.38'/></radialGradient></defs>"
+        "<g class='ring'>"
+        "<circle cx='50' cy='52' r='38' fill='url(#oob-pop-film)'/>"
+        "<circle cx='50' cy='52' r='38' fill='none' stroke='url(#oob-pop-rim)' "
+        "stroke-width='8' stroke-linecap='round' stroke-dasharray='201.6 37.1' "
+        "transform='rotate(-10.0 50 52)'/>"
+        "<ellipse cx='35' cy='37' rx='8' ry='5' fill='#fff' opacity='0.85' "
+        "transform='rotate(-35 35 37)'/></g>"
+        f"<g class='spray'>{streaks}{droplets}</g></svg>"
+    )
+
+
+def bubble_title(kicker_rest: str = "ut of the", word: str = "Bubble") -> str:
+    """Hero: a popping-bubble O + ``kicker_rest``, then ``word`` drawn with bubbles."""
+    return (
+        f"<div class='oob-hero' role='heading' aria-level='1' "
+        f"aria-label='O{escape(kicker_rest)} {escape(word)}'>"
+        f"<div class='oob-kicker' aria-hidden='true'>{popping_o()}"
+        f"<span>{escape(kicker_rest)}</span></div>{bubble_word(word)}</div>"
     )
 
 

@@ -1,6 +1,16 @@
 """The HTML fragments of the UI: escaping (names come from MusicBrainz) and small helpers."""
 
-from app.theme import bridge_path, bubble_title, card_head, chips, cover, initials, step_header
+from app.theme import (
+    GLYPHS,
+    bridge_path,
+    bubble_dots,
+    bubble_title,
+    card_head,
+    chips,
+    cover,
+    initials,
+    step_header,
+)
 
 
 def test_artist_names_are_escaped() -> None:
@@ -10,10 +20,13 @@ def test_artist_names_are_escaped() -> None:
     assert "<img" not in cover(7, evil)
 
 
-def test_bubble_title_has_one_bubble_per_letter_and_an_accessible_name() -> None:
+def test_bubble_title_draws_the_word_with_one_bubble_per_dot() -> None:
     html = bubble_title()
-    assert html.count("class='oob-bubble'") == len("Bubble")
+    dots = sum(line.count("#") for ch in "Bubble" for line in GLYPHS[ch])
+    assert len(bubble_dots()) == dots == html.count("class='oob-dot'")
+    assert bubble_dots() == bubble_dots()  # deterministic
     assert "aria-label='Out of the Bubble'" in html
+    assert all(len(set(map(len, g))) == 1 and len(g) == 7 for g in GLYPHS.values())
 
 
 def test_initials() -> None:
