@@ -25,7 +25,7 @@ COVER_GRADIENTS = (
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Barlow+Condensed:ital,wght@1,900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Barlow+Condensed:ital,wght@1,900&family=Permanent+Marker&display=swap');
 
 :root {
   --oob-bg: #0A0A0F;
@@ -112,6 +112,18 @@ p, li { line-height: 1.5; }
 .oob-title-line * { font-family: inherit !important; }
 .oob-title-small { font-size: clamp(2.6rem, 11vw, 4.6rem); }
 .oob-title-big { font-size: clamp(4.4rem, 22vw, 8.6rem); margin-top: -0.04em; }
+/* "Bubble": handwritten in marker, warm colors, soft edges (no outline, no lilac halo) */
+.oob-title-line.oob-title-hand {
+  font-family: "Permanent Marker", "Marker Felt", cursive !important;
+  font-style: normal; font-weight: 400; text-transform: none; letter-spacing: 0.01em;
+  font-size: clamp(4rem, 19vw, 7.6rem); line-height: 1; margin-top: 0.02em;
+  color: transparent; background: linear-gradient(100deg, #FF4F8B 10%, #FF8A5C 55%, #FFC15E 95%);
+  -webkit-background-clip: text; background-clip: text;
+  text-shadow: none; transform: rotate(-4deg);
+  filter: blur(1.1px) drop-shadow(0 0 10px rgba(255, 110, 130, 0.55))
+          drop-shadow(0 0 26px rgba(255, 140, 90, 0.35));
+}
+.oob-title-hand span { padding: 0 0.12em; }
 /* the O of "Out": a black bubble, same outline and glow, caught while popping */
 .oob-pop { height: 0.78em; width: 0.62em; overflow: visible; margin-right: 0.03em;
            transform: skewX(-9deg); flex: 0 0 auto;
@@ -300,7 +312,8 @@ def bubble_title(rest: str = "ut of the", word: str = "Bubble") -> str:
         "<div class='oob-blobs' aria-hidden='true'>" + "<span></span>" * 8 + "</div>"
         f"<div class='oob-title-line oob-title-small' aria-hidden='true'>{popping_o()}"
         f"<span>{escape(rest)}</span></div>"
-        f"<div class='oob-title-line oob-title-big' aria-hidden='true'>{escape(word)}</div>"
+        f"<div class='oob-title-line oob-title-hand' aria-hidden='true'>"
+        f"<span>{escape(word)}</span></div>"
         "</div>"
     )
 
