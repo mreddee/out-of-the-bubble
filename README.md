@@ -24,8 +24,8 @@ streaming service.
 ## What it does
 
 1. **No account, 30 seconds** — pick 3–5 artists you love. Search forgives punctuation, accents
-   and spelling variants and knows MusicBrainz aliases: `alt j` finds alt‐J, `dalla` finds Lucio
-   Dalla, `방탄소년단` finds BTS.
+   and typos and knows MusicBrainz aliases: `alt j` finds alt‐J, `dalla` and `luccio dala` find
+   Lucio Dalla, `방탄소년단` finds BTS.
 2. **How far to go** — `near` (same sound world), `sideways` (neighbouring genres) or `far`
    (surprise me, with a thread).
 3. **How unknown** — `less known` (200–999 listeners), `niche` (50–199) or `hidden gems` (20–49).

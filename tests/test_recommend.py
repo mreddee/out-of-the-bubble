@@ -220,7 +220,7 @@ def test_search_ignores_punctuation_and_spaces() -> None:
     for q in ("alt-j", "alt j", "altj", "ALT\u2010J"):
         assert [a.name for a in data.search(q)] == ["alt\u2010J"], q
     assert [a.name for a in data.search("acdc")] == ["AC/DC"]
-    assert data.search("daniele") == []  # no match across a word boundary
+    assert data._scores("daniele") == {}  # no match across a word boundary (before typos)
     assert data.search("-") == []
 
 
@@ -248,3 +248,34 @@ def test_search_finds_surnames_and_inner_words() -> None:
     assert [a.name for a in data.search("daniele")] == ["Pino Daniele"]
     # An inner match on a much more listened artist beats obscure prefixes.
     assert [a.name for a in data.search("head", limit=2)] == ["Radiohead", "Headache"]
+
+
+def test_search_tolerates_typos() -> None:
+    data = _search_data(
+        [
+            ("Lucio Dalla", 774),
+            ("Lucio Battisti", 900),
+            ("Pino Daniele", 536),
+            ("Danielle Ate the Sandwich", 300),
+            ("Pink", 9000),
+            ("Radiohead", 25287),
+            ("Daya", 5000),
+            ("Gala", 3000),
+        ]
+    )
+    names = lambda q: [a.name for a in data.search(q, limit=3)]  # noqa: E731
+    assert names("luccio dalla")[0] == "Lucio Dalla"  # extra letter
+    assert names("radiohed") == ["Radiohead"]  # missing letter
+    assert names("raidohead") == ["Radiohead"]  # swapped letters
+    # "danielle" is a real word and "pink" a popular neighbor of "pino": still Pino Daniele.
+    assert names("pino danielle")[0] == "Pino Daniele"
+    # "dala" is closer to popular words (daya, gala): "lucio" anchors it to "dalla".
+    assert names("lucio dala")[0] == "Lucio Dalla"
+    assert names("lucio") == ["Lucio Battisti", "Lucio Dalla"]  # no correction when it matches
+    assert names("zzzzzz") == []
+
+
+def test_search_skips_corrections_after_an_exact_match() -> None:
+    data = _search_data([("The Beatles", 20000), ("The Beaches", 5000)])
+    assert [a.name for a in data.search("the beatles")] == ["The Beatles"]
+    assert [a.name for a in data.search("the beatels")][0] == "The Beatles"

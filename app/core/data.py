@@ -9,6 +9,8 @@ Files come from the public Hugging Face dataset (``HF_DATASET_REPO``) or from a 
 
 from __future__ import annotations
 
+import bisect
+import functools
 import heapq
 import itertools
 import logging
@@ -40,7 +42,12 @@ def _usage() -> str:
 def fold(text: str) -> str:
     """Lowercase and strip accents, for accent-insensitive search ("bjork" finds "Björk")."""
     decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(c for c in decomposed if not unicodedata.combining(c))
+    return "".join(
+        c
+        for c in decomposed
+        # accents, and invisible format characters such as zero-width spaces and tag characters
+        if not unicodedata.combining(c) and unicodedata.category(c) != "Cf"
+    )
 
 
 # Letters that Unicode does not decompose into "base letter + accent", plus symbols used as
@@ -122,6 +129,14 @@ WORD_PREFIX_BONUS = 0.5  # a word in the name starts with the query ("dall")
 # push out real names: "queen" stays Queen, Queens of the Stone Age... not Lana Del Rey ("Queen
 # of Coney Island"); an exact alias ("방탄소년단" -> BTS) still comes first thanks to EXACT_BONUS.
 ALIAS_PENALTY = 2.0
+# Typo tolerance: words shorter than this are never corrected (too many false friends); words
+# this long or longer may have 2 typos; a corrected match counts as an artist with ~3x fewer
+# listeners; candidates kept per word; respelled queries tried at most (each costs a scan).
+MIN_TYPO_WORD = 4
+TWO_TYPOS_WORD = 7
+TYPO_PENALTY = 0.5
+CANDIDATES_PER_WORD = 5
+MAX_CORRECTIONS = 10
 
 
 @dataclass
@@ -223,7 +238,7 @@ class ServingData:
                 seen.add((key.compact, a))
                 search_keys.append(key)
         del seen
-        return cls(
+        data = cls(
             artists=artists,
             offsets=offsets.astype(np.int64),
             neighbor_ids=neighbor_ids,
@@ -232,6 +247,8 @@ class ServingData:
             snapshot=snapshot,
             related={a: frozenset(b) for a, b in related.items()},
         )
+        _ = data._vocabulary  # build the typo index now, not on the first user's search
+        return data
 
     @classmethod
     def from_hub(cls, repo_id: str, revision: str = "main") -> ServingData:
@@ -287,11 +304,32 @@ class ServingData:
         ranked by match quality (exact name, name start or whole word such as a surname, word
         start, anywhere) plus popularity: see the ``*_BONUS`` constants. MusicBrainz aliases
         count like names ("방탄소년단" finds BTS); each artist appears once, with its best match.
+
+        With fewer than ``limit`` results, words found in no name are corrected for typos
+        ("luccio dalla" -> "lucio dalla"), see ``_corrections``; those results rank lower.
         """
         q = _search_form(query)
-        qc = q.replace(" ", "")
-        if len(qc) < 2:
+        if len(q.replace(" ", "")) < 2:
             return []
+        best = self._scores(q)
+        exact_name = any(score >= EXACT_BONUS - ALIAS_PENALTY for score in best.values())
+        if len(best) < limit and not exact_name:
+            found = 0
+            for corrected in self._corrections(q):
+                scores = self._scores(corrected)
+                for a, score in scores.items():
+                    score -= TYPO_PENALTY
+                    if score > best.get(a, -math.inf):
+                        best[a] = score
+                found += len(scores)
+                if found >= limit:  # closest spellings first: stop once the list is full
+                    break
+        top = heapq.nlargest(limit, ((score, -a) for a, score in best.items()))
+        return [self.artists[-neg_id] for _, neg_id in top]
+
+    def _scores(self, q: str) -> dict[int, float]:
+        """Best score of each artist whose name or alias matches the search form ``q``."""
+        qc = q.replace(" ", "")
         whole, start = f" {q} ", f" {q}"
         best: dict[int, float] = {}  # artist -> best score over its name and aliases
         for k in self.search_keys:
@@ -311,5 +349,83 @@ class ServingData:
             score = bonus + k.popularity
             if score > best.get(k.artist_id, -1.0):
                 best[k.artist_id] = score
-        top = heapq.nlargest(limit, ((score, -a) for a, score in best.items()))
-        return [self.artists[-neg_id] for _, neg_id in top]
+        return best
+
+    @functools.cached_property
+    def _vocabulary(self) -> tuple[list[str], dict[str, float]]:
+        """Sorted distinct words of all names and aliases, and the best popularity of each."""
+        popularity: dict[str, float] = {}
+        for k in self.search_keys:
+            for word in k.words.split():
+                if k.popularity > popularity.get(word, -math.inf):
+                    popularity[word] = k.popularity
+        return sorted(popularity), popularity
+
+    def _corrections(self, q: str) -> list[str]:
+        """Up to ``MAX_CORRECTIONS`` other spellings of ``q``, most plausible first.
+
+        Every word of 4+ characters may be respelled, even a real one ("danielle" is a word,
+        but "pino danielle" means Pino Daniele): 1 typo for 4-6 characters, 2 for longer words.
+        A typo is one letter added, removed, changed or two letters swapped (OSA distance).
+
+        Short words have dozens of neighbors ("dala": daya, gala, data... dalla is 14th by
+        popularity), so the other words of the query act as anchors: spellings found in names
+        that also contain another query word ("lucio" -> Lucio Dalla, Lucio Battisti) come
+        first, then the closest and most listened. A word kept as typed counts as a candidate
+        too, so a word still being typed ("dall") is not forced into a correction.
+        """
+        from rapidfuzz import process
+        from rapidfuzz.distance import OSA
+
+        vocabulary, popularity = self._vocabulary
+        words = q.split()
+        anchored = self._cooccurring(words)
+        options: list[list[tuple[str, int, int]]] = []  # per word: (spelling, typos, anchored)
+        for i, word in enumerate(words):
+            if len(word) < MIN_TYPO_WORD:
+                options.append([(word, 0, 0)])
+                continue
+            cutoff = 1 if len(word) < TWO_TYPOS_WORD else 2
+            near = set().union(*(anchored[j] for j in range(len(words)) if j != i))
+            local = {
+                w: int(d)
+                for w, d, _ in process.extract(
+                    word, list(near), scorer=OSA.distance, score_cutoff=cutoff, limit=None
+                )
+            }
+            found = [
+                (w, int(d), 0)
+                for w, d, _ in process.extract(
+                    word, vocabulary, scorer=OSA.distance, score_cutoff=cutoff, limit=None
+                )
+                if w not in local
+            ]
+            ranked = sorted(
+                [(w, d, 1) for w, d in local.items()] + found,
+                key=lambda m: (-m[2], m[1], -popularity[m[0]]),
+            )
+            ranked = [m for m in ranked if m[0] != word][:CANDIDATES_PER_WORD]
+            j = bisect.bisect_left(vocabulary, word)
+            as_typed = j < len(vocabulary) and vocabulary[j].startswith(word)
+            options.append(([(word, 0, 0)] if as_typed else []) + ranked)
+        combos = sorted(
+            (c for c in itertools.product(*options) if any(d for _, d, _ in c)),
+            key=lambda c: (
+                sum(d for _, d, _ in c) - sum(a for _, _, a in c),
+                -sum(popularity.get(w, 0.0) for w, _, _ in c),
+            ),
+        )
+        return [" ".join(w for w, _, _ in c) for c in combos[:MAX_CORRECTIONS]]
+
+    def _cooccurring(self, words: list[str]) -> list[set[str]]:
+        """For each query word that is a real word, the words of the names containing it."""
+        _, popularity = self._vocabulary
+        anchors = [(i, f" {w} ") for i, w in enumerate(words) if w in popularity]
+        out: list[set[str]] = [set() for _ in words]
+        if len(words) < 2 or not anchors:
+            return out
+        for k in self.search_keys:
+            for i, padded in anchors:
+                if padded in k.words:
+                    out[i].update(k.words.split())
+        return out

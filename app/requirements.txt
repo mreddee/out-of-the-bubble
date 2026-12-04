@@ -98,6 +98,8 @@ python-multipart==0.0.34
     # via streamlit
 pyyaml==6.0.4
     # via huggingface-hub
+rapidfuzz==3.14.6
+    # via out-of-the-bubble
 referencing==0.37.0
     # via
     #   jsonschema

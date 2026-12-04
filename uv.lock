@@ -2461,6 +2461,7 @@ dependencies = [
 app = [
     { name = "huggingface-hub" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "rapidfuzz" },
     { name = "streamlit" },
 ]
 exploration = [
@@ -2494,6 +2495,7 @@ requires-dist = [
     { name = "pandas", marker = "extra == 'exploration'", specifier = ">=3.1.1" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'app'", specifier = ">=3.3.9" },
     { name = "pyarrow", specifier = ">=24.0.0,<25" },
+    { name = "rapidfuzz", marker = "extra == 'app'", specifier = ">=3.14.6" },
     { name = "streamlit", marker = "extra == 'app'", specifier = ">=1.67,<1.68" },
 ]
 provides-extras = ["exploration", "app", "pipeline"]
