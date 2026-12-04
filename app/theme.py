@@ -25,7 +25,7 @@ COVER_GRADIENTS = (
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Barlow+Condensed:ital,wght@1,900&family=Sacramento&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Barlow+Condensed:ital,wght@1,900&display=swap');
 
 :root {
   --oob-bg: #0A0A0F;
@@ -112,10 +112,6 @@ p, li { line-height: 1.5; }
 .oob-title-line * { font-family: inherit !important; }
 .oob-title-small { font-size: clamp(2.6rem, 11vw, 4.6rem); }
 .oob-title-big { font-size: clamp(4.4rem, 22vw, 8.6rem); margin-top: -0.04em; }
-/* "Bubble": one continuous glossy tube in a monoline script, pastel rainbow, soft edges */
-.oob-tube { display: block; width: min(100%, 560px); height: auto; margin: -0.3rem auto 0;
-            overflow: visible; filter: blur(0.5px); }
-.oob-tube text { font-family: "Sacramento", "Snell Roundhand", cursive !important; }
 /* the O of "Out": a black bubble, same outline and glow, caught while popping */
 .oob-pop { height: 0.78em; width: 0.62em; overflow: visible; margin-right: 0.03em;
            transform: skewX(-9deg); flex: 0 0 auto;
@@ -123,15 +119,22 @@ p, li { line-height: 1.5; }
                    drop-shadow(0 0 5px rgba(200, 190, 255, 0.95))
                    drop-shadow(0 0 12px rgba(140, 110, 255, 0.9))
                    drop-shadow(0 0 26px rgba(90, 110, 255, 0.6)); }
-.oob-pop .drops { transform-box: view-box; transform-origin: 62px 18px;
-                  animation: oob-spray 3.4s ease-out infinite; }
-@keyframes oob-spray {
-  0% { transform: scale(0.85); opacity: 0.35; }
-  30% { opacity: 1; }
-  100% { transform: scale(1.18); opacity: 0; }
+.oob-pop .ring { transform-box: view-box; transform-origin: 40px 52px;
+                 animation: oob-burst-ring 2.8s ease-in-out infinite; }
+.oob-pop .drops { transform-box: view-box; transform-origin: 40px 52px;
+                  animation: oob-burst 2.8s ease-out infinite; }
+@keyframes oob-burst-ring {
+  0%, 100% { transform: scale(1); }
+  12% { transform: scale(1.07); }
+  30% { transform: scale(0.98); }
+}
+@keyframes oob-burst {
+  0% { transform: scale(0.7); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: scale(1.35); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .oob-pop .drops, .oob-blobs span { animation: none; }
+  .oob-pop .drops, .oob-pop .ring, .oob-blobs span { animation: none; }
 }
 .oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
                margin: 1.2rem 0 0; }
@@ -280,57 +283,55 @@ p, li { line-height: 1.5; }
 
 
 def popping_o() -> str:
-    """The O of "Out": a black bubble popping. An oval ring (as tall as the condensed capitals)
-    torn at the upper right, with droplets flying out; outline and glow come from CSS."""
+    """The O of "Out": a black bubble bursting in every direction. The oval ring (as tall as
+    the condensed capitals) is torn into uneven fragments pushed outwards, while droplets and
+    short streaks fly out radially; outline and glow come from CSS, as for the letters."""
     drops = "".join(
         f"<circle cx='{x}' cy='{y}' r='{r}' fill='#0B0B10'/>"
-        for x, y, r in ((70, 10, 5.5), (84, 24, 3.8), (60, -2, 3.2), (86, 4, 2.6))
+        for x, y, r in (
+            (84.3, 64.1, 4.6),
+            (73.4, 99.6, 3.2),
+            (45.7, 121.6, 2.4),
+            (17.4, 102.2, 4.6),
+            (-5.6, 78.0, 3.2),
+            (-13.4, 37.4, 2.4),
+            (9.7, 8.9, 4.6),
+            (34.8, -11.6, 3.2),
+            (67.3, -8.6, 2.4),
+            (81.3, 28.4, 4.6),
+        )
+    )
+    streaks = "".join(
+        f"<line x1='{a}' y1='{b}' x2='{c}' y2='{d}' stroke='#0B0B10' stroke-width='4' "
+        f"stroke-linecap='round'/>"
+        for a, b, c, d in (
+            (71.7, 75.5, 77.8, 80.0),
+            (49.5, 97.4, 51.3, 106.1),
+            (21.7, 92.7, 18.2, 100.5),
+            (4.6, 64.2, -2.2, 66.5),
+            (8.3, 28.5, 2.2, 24.0),
+            (30.5, 6.6, 28.7, -2.1),
+            (58.3, 11.3, 61.8, 3.5),
+            (75.4, 39.8, 82.2, 37.5),
+        )
     )
     return (
         "<svg class='oob-pop' viewBox='0 0 80 100' aria-hidden='true' focusable='false'>"
-        # pathLength=100: the ring starts at 3 o'clock and runs clockwise; the 13-unit gap
-        # sits at the upper right
-        "<ellipse cx='40' cy='52' rx='27' ry='38' fill='none' stroke='#0B0B10' "
-        "stroke-width='20' pathLength='100' stroke-dasharray='84 13 100'/>"
-        f"<g class='drops'>{drops}</g></svg>"
-    )
-
-
-def tube_word(word: str = "Bubble") -> str:
-    """``word`` as one glossy tube: a monoline script traced with a thick round stroke, a
-    pastel rainbow along it, and an SVG filter for the highlight on top of the tube, the
-    shade underneath and a soft colored glow."""
-    w = escape(word)
-    stops = ("#A9BDF2", "#5FD6B4", "#F1D45E", "#F49A5E", "#F07BAA", "#9161F0", "#B7B5F6")
-    gradient = "".join(
-        f"<stop offset='{i / (len(stops) - 1):.2f}' stop-color='{c}'/>" for i, c in enumerate(stops)
-    )
-    text = (
-        "<text x='300' y='150' text-anchor='middle' font-size='190' fill='none' "
-        "stroke='url(#oob-rainbow)' stroke-width='12' stroke-linecap='round' "
-        f"stroke-linejoin='round'>{w}</text>"
-    )
-    return (
-        "<svg class='oob-tube' viewBox='0 0 600 220' aria-hidden='true' focusable='false'><defs>"
-        f"<linearGradient id='oob-rainbow' x1='0' y1='0' x2='1' y2='0'>{gradient}</linearGradient>"
-        "<filter id='oob-tube-3d' x='-10%' y='-20%' width='120%' height='150%' "
-        "color-interpolation-filters='sRGB'>"
-        # the tube's volume: highlight along the top, shade along the bottom
-        "<feGaussianBlur in='SourceAlpha' stdDeviation='3' result='bump'/>"
-        "<feSpecularLighting in='bump' surfaceScale='4' specularConstant='0.9' "
-        "specularExponent='26' lighting-color='#ffffff' result='spec'>"
-        "<feDistantLight azimuth='250' elevation='50'/></feSpecularLighting>"
-        "<feComposite in='spec' in2='SourceAlpha' operator='in' result='gloss'/>"
-        "<feOffset in='SourceAlpha' dx='0' dy='-3' result='up'/>"
-        "<feComposite in='SourceAlpha' in2='up' operator='out' result='under'/>"
-        "<feGaussianBlur in='under' stdDeviation='1.6' result='underSoft'/>"
-        "<feComposite in='underSoft' in2='SourceAlpha' operator='in' result='underIn'/>"
-        "<feFlood flood-color='#1a1030' flood-opacity='0.35'/>"
-        "<feComposite in2='underIn' operator='in' result='shade'/>"
-        "<feGaussianBlur in='SourceGraphic' stdDeviation='9' result='glow'/>"
-        "<feMerge><feMergeNode in='glow'/><feMergeNode in='SourceGraphic'/>"
-        "<feMergeNode in='shade'/><feMergeNode in='gloss'/></feMerge></filter></defs>"
-        f"<g filter='url(#oob-tube-3d)'>{text}</g></svg>"
+        # six fragments of different lengths, each pushed outwards by a different amount
+        "<g class='ring' fill='none' stroke='#0B0B10' stroke-width='17' stroke-linecap='butt'>"
+        + "".join(
+            f"<path d='M {x1} {y1} A 27 38 0 0 1 {x2} {y2}' transform='translate({dx} {dy})'/>"
+            for x1, y1, x2, y2, dx, dy in (
+                (42.82, 14.21, 64.67, 36.54, 2.35, -4.55),
+                (66.41, 44.1, 60.68, 76.43, 6.79, 2.38),
+                (56.62, 81.94, 36.24, 89.63, 0.78, 4.08),
+                (30.77, 87.71, 13.8, 61.19, -5.95, 7.53),
+                (13.02, 53.33, 21.24, 24.67, -4.64, -2.64),
+                (25.69, 19.77, 39.06, 14.02, -1.75, -8.08),
+            )
+        )
+        + "</g>"
+        f"<g class='drops'>{streaks}{drops}</g></svg>"
     )
 
 
@@ -342,7 +343,7 @@ def bubble_title(rest: str = "ut of the", word: str = "Bubble") -> str:
         "<div class='oob-blobs' aria-hidden='true'>" + "<span></span>" * 8 + "</div>"
         f"<div class='oob-title-line oob-title-small' aria-hidden='true'>{popping_o()}"
         f"<span>{escape(rest)}</span></div>"
-        f"{tube_word(word)}"
+        f"<div class='oob-title-line oob-title-big' aria-hidden='true'>{escape(word)}</div>"
         "</div>"
     )
 
