@@ -4,106 +4,207 @@
 
 **Try it:** [out-of-the-bubble.streamlit.app](https://out-of-the-bubble.streamlit.app) ·
 **Data:** [Hugging Face dataset](https://huggingface.co/datasets/Eddeee/out-of-the-bubble-data) ·
-**Status:** MVP online (phases 0–4 of 6 done)
+**Status:** MVP online — phases 0–4 of 6 done
+
+Out of the Bubble suggests **8 lesser-known artists** starting from 3–5 artists you love, learning
+from the real listening of tens of thousands of people — and shows, for every suggestion, the
+**bridge** that leads there.
 
 ## The problem
 
 Recommendation algorithms favour popular artists and rarely explain *why* they suggest
-something. In our data, **0.9% of artists receive 73% of all plays**: that head is what
+something. In our data **0.9% of artists receive 73% of all plays**: that head is what
 popularity-biased recommenders keep serving. Listeners who want to explore have no knobs and no
 transparency.
 
-## Who it is for
-
-People who listen to a lot of music, feel they keep hearing "the same things", and want
-lesser-known artists that are still connected to their taste — independent of any streaming
-service.
+**Who it is for:** people who listen to a lot of music, feel they keep hearing "the same
+things", and want artists that are still connected to their taste — independent of any
+streaming service.
 
 ## What it does
 
-1. **Open to anyone in 30 seconds** — no account: pick 3–5 artists you love.
+1. **No account, 30 seconds** — pick 3–5 artists you love.
 2. **How far to go** — `near` (same sound world), `sideways` (neighbouring genres) or `far`
    (surprise me, with a thread).
-3. **Obscurity dial** — `less known` (200–999 listeners), `niche` (50–199) or `hidden gems`
-   (20–49).
-4. **An explained bridge for every suggestion** — e.g. *Portishead → PJ Harvey → Tim Phillips*:
-   "fans of Portishead often play PJ Harvey, whose listeners also love Tim Phillips".
-5. Listen via Spotify / YouTube / Bandcamp search links, give feedback (👍 / 👎 / 🙃 already knew
-   it) or ask for **more like this**.
+3. **How unknown** — `less known` (200–999 listeners), `niche` (50–199) or `hidden gems` (20–49).
+4. **8 artists, each with its bridge** — listen through Spotify / YouTube / Bandcamp search links,
+   say 👍 / 👎 / 🙃 *already knew it*, or ask for **more like this**.
 
-*Coming next:* link a Last.fm / ListenBrainz username to exclude artists you already know, and
-check after 4 weeks whether a discovery actually stuck.
+For example, starting from **Charli xcx, Caroline Polachek and SOPHIE**, tier `niche`:
 
-## How it works
+| Distance | Suggestion | Listeners | Bridge | Similarity of each hop |
+|---|---|---:|---|---|
+| near | Life Sim | 151 | SOPHIE → *(Finn Keane)* → Life Sim | 0.435 (direct) |
+| sideways | Joey LaBeija | 142 | SOPHIE → Hannah Diamond → Joey LaBeija | 0.604 × 0.596 |
+| far | PZZS | 73 | SOPHIE → Koreless → FKOFF1963 → PZZS | 0.522 × 0.515 × 0.870 |
+
+In the app the bridge becomes a sentence: *"Fans of SOPHIE often play Hannah Diamond, whose
+listeners also love Joey LaBeija."*
+
+## How it works, in one page
+
+1. **Download** — from the [ListenBrainz](https://listenbrainz.org) dump we take only the last
+   24 months: 406 of 1,570 Parquet files, 859 M listens.
+2. **Aggregate (DuckDB)** — one row per user × artist (47.6 M rows) plus one row per user with
+   activity signals. These Parquet files are the **source of truth**: everything else is rebuilt
+   from them.
+3. **Explore (BigQuery)** — 4 small derived tables and 9 SQL queries decide the rules: popularity
+   tiers at **20 / 50 / 200 / 1,000 listeners**, and a **bot rule** (1,384 users, 28% of listens).
+4. **Decisions → parameters** — thresholds become dbt `vars`, written in one place.
+5. **Databricks (medallion)** — landing (files in a Volume) → bronze (same data as Delta tables)
+   → silver (clean data, bots flagged, same-project artist pairs) → gold (popularity tiers, the
+   model input).
+6. **Model** — NPMI co-listening vs implicit ALS, chosen with a temporal backtest: NPMI wins.
+   Result: the **100 nearest neighbours** of each of 158 k artists.
+7. **Export** — only **artist-level** tables leave Databricks, published as a public Hugging Face
+   dataset (~78 MB). A script refuses any user-level column.
+8. **App (Streamlit)** — loads the neighbours in memory, follows them from your artists, filters
+   by tier, diversifies and explains. It never talks to Databricks.
+9. **Feedback (Neon)** — every 👍 / 👎 / 🙃 is stored with a random session id, nothing personal.
+
+## The pipeline, step by step
 
 ```mermaid
 flowchart LR
-    LB[ListenBrainz dump<br/>~70 GB, 24 months] --> X[DuckDB extractor<br/>local / GitHub Actions]
+    LB[ListenBrainz dump<br/>245 GiB tar] --> X[1-2 extractor<br/>Python + DuckDB]
     MB[MusicBrainz dump<br/>artists + relations] --> M[metadata extractor]
     X --> P[(Aggregated Parquet<br/>source of truth)]
     M --> P
-    P -. small derived tables .-> BQ[BigQuery sandbox<br/>SQL EDA]
-    P --> V[Databricks Volume]
-    V --> B[bronze<br/>PySpark, Delta]
-    B --> S[silver / gold<br/>dbt, 36 data tests]
-    S --> ML[PMI vs ALS<br/>backtest, MLflow]
-    ML --> HF[(Hugging Face<br/>artist-level Parquet)]
-    HF --> APP[Streamlit app<br/>recommend in pure Python]
-    APP --> NEON[(Neon Postgres<br/>anonymous feedback)]
+    P -. 3-4 small derived tables .-> BQ[BigQuery<br/>SQL EDA]
+    BQ -. 5 decisions .-> DBT
+    P --> V[6 Databricks Volume<br/>+ bronze, PySpark]
+    V --> DBT[7 dbt<br/>silver / gold + tests]
+    DBT --> ML[8 NPMI vs ALS<br/>backtest, MLflow]
+    ML --> EX[9 export<br/>artist-level only]
+    EX --> HF[(10 Hugging Face)]
+    HF --> APP[11 Streamlit app]
+    APP --> NEON[(12 Neon feedback)]
 ```
 
-| Step | Tool | What happens |
-|---|---|---|
-| Extract | Python + DuckDB | Indexes the 245 GiB ListenBrainz tar remotely, downloads only the last 24 months with HTTP Range requests, verifies chronological order, aggregates to user × artist |
-| Explore | BigQuery (sandbox) | SQL EDA on small derived tables: popularity tiers, bot detection |
-| Process | Databricks Free Edition: PySpark, Delta Lake, Unity Catalog | Medallion layers: bronze (raw), silver (bots flagged, relations), gold (popularity, model input) |
-| Transform & test | dbt Core + dbt-databricks | Staging → intermediate → marts, 36 data tests (e.g. no bot ever reaches the model) |
-| Model | Spark + MLlib, MLflow | NPMI co-listening vs implicit ALS, temporal backtest |
-| Serve | Hugging Face dataset + numpy | Artist-level tables only, ~74 MB, loaded in memory as a CSR neighbor index |
-| App | Streamlit Community Cloud, Neon | Pure, tested `recommend()`; feedback tied to a random session id |
+| # | Step | Tools | Code |
+|---|---|---|---|
+| 1 | Download the last 24 months of the dump | Python, HTTP Range requests, pyarrow | `jobs/extract_listens.py` |
+| 2 | Aggregate to user × artist (source of truth) | DuckDB | `jobs/extract_listens.py` |
+| 3 | Derived tables for SQL exploration | DuckDB, BigQuery | `jobs/extract_artist_metadata.py`, `jobs/build_eda_tables.py`, `jobs/load_bigquery.py` |
+| 4 | Exploratory analysis: 9 queries | BigQuery, notebook | `exploration/` |
+| 5 | Decisions become parameters | dbt `vars` | `dbt/dbt_project.yml` |
+| 6 | Landing and bronze | Databricks, PySpark, Delta Lake | `jobs/upload_to_volume.py`, `pipelines/bronze.py` |
+| 7 | Silver, gold and data tests | dbt on Databricks | `dbt/models/`, `dbt/tests/` |
+| 8 | Model and backtest | PySpark, MLlib ALS, MLflow | `pipelines/split.py`, `neighbors_pmi.py`, `train_als.py` |
+| 9 | Export the serving tables | PySpark | `pipelines/export_serving.py` |
+| 10 | Publish the public dataset | huggingface_hub | `jobs/publish_hf.py` |
+| 11 | App | Streamlit, numpy | `app/` |
+| 12 | Feedback | Neon (Postgres), psycopg | `app/db/` |
+
+**How the data shrinks along the way:**
+
+| After step | One row is | Rows |
+|---|---|---:|
+| 1 · dump (24 months) | a listen | 859 M |
+| 2 · aggregate | user × artist | 47.6 M |
+| 3 · artist stats | an artist | 939 k |
+| 7 · model input | user × artist, no bots, artists with ≥ 20 listeners | 43.5 M |
+| 8 · neighbours | artist × neighbour | 11.3 M (158 k artists × up to 100) |
+
+Two things made step 1 cheap: a `.tar` has no index, so the extractor reads only the 512-byte
+headers with Range requests (< 1 MB to map 245 GiB); and the Parquet files turned out to be
+**consecutive chronological slices**, so a binary search finds the first file of the period and
+only 70 GB are downloaded. The ordering is not documented, so the extractor re-checks it on every
+file.
+
+## One artist through the pipeline: Charli xcx
+
+| Step | What happens to Charli xcx |
+|---|---|
+| 3 · BigQuery | 18,449 distinct listeners, 1.24 M plays (bots included) |
+| 7 · silver / gold | without bots: **17,758 listeners** → tier `mainstream`, `is_recommendable = false`: never suggested, but kept as a seed and to learn similarities |
+| 8 · model | nearest neighbours by NPMI: Addison Rae (0.489, 2,040 shared listeners), PinkPantheress (0.471), Slayyyter (0.465), Chappell Roan (0.460), Caroline Polachek (0.457) |
+| 9 · export | `artist_id = 30` instead of a 36-character MBID, so the files stay small |
+| 11 · app | as a seed, it leads through the hyperpop scene to niche artists like Joey LaBeija |
+
+A direct neighbour of a famous artist is usually famous too: that is why the app filters by tier
+and uses **multi-hop bridges** to reach lesser-known artists.
 
 ## Results
 
-**Data (ListenBrainz, 2024-11-15 → 2026-11-15):** 859 M listens (85% with an artist MBID),
-89 k users, 939 k artists. 1,384 users (1.5%) are flagged as bots — they produced **28% of all
-listens** (fan "streaming farms" alone account for ~10% of plays). 189 k artists reach the
-20-listener floor; **177 k are recommendable**.
+**Exploration (24 months, 89 k users, 939 k artists).**
 
-**Offline backtest** — temporal split at 2026-08-15; 5,000 users; their top-5 artists as seeds;
-did the 8 suggestions include an artist the user really discovered in the following 3 months?
+- 85% of listens carry an artist MBID; only **1 artist in 5 reaches 20 listeners** — below that,
+  similarities are not reliable, so 20 is the floor.
+- **Bots:** 1,384 users (1.5%) produce **28% of listens**. They are flagged, never deleted: excluded
+  from popularity and from the model. Among the listeners of recommendable artists they are only
+  2–3%, so the tiers hold.
+- **Plays ≠ popularity:** BTS alone holds 10.5% of all plays, over 90% of them from fan streaming
+  farms. Without bots BTS drops from 88.7 M to 11.3 M plays but loses only 10% of its listeners —
+  so tiers count **listeners**, and the model weighs plays as `ln(1 + plays)`.
+- After removing bots: 7,825 mainstream artists, and **177 k recommendable** ones
+  (31 k less known, 67 k niche, 79 k hidden gems).
+
+**Model choice — offline backtest.** We pretend it is 2026-08-15, give the models only the
+listening up to that date, take 5,000 users' top-5 artists as seeds and check whether the 8
+suggestions include an artist the user really discovered in the following 3 months:
 
 | hit rate@8 | less known | niche | hidden gems |
 |---|---:|---:|---:|
 | most popular (baseline) | 0.012 | 0.001 | 0.000 |
-| implicit ALS (rank 128) | 0.302 | 0.170 | 0.083 |
+| implicit ALS (rank 128, α = 1) | 0.302 | 0.170 | 0.083 |
 | **NPMI co-listening (used)** | **0.339** | **0.187** | **0.086** |
 
-The simple co-listening model beat ALS where users look, is ~20× cheaper to build and is directly
-explainable — so it powers the app. Full analysis:
-[`exploration/01_phase1_eda.ipynb`](exploration/01_phase1_eda.ipynb) and
+One user in three gets a real future discovery among 8 `less known` suggestions. NPMI also builds
+in ~1 minute instead of ~20 and is directly explainable ("listeners of X also play Y") — exactly
+what a bridge needs. ALS stays in the pipeline as the source of embeddings for diversification.
+Details: [`exploration/01_phase1_eda.ipynb`](exploration/01_phase1_eda.ipynb),
 [`exploration/02_phase3_model_comparison.ipynb`](exploration/02_phase3_model_comparison.ipynb).
 
-**Shared credits.** A listen credited to several artists makes band members, aliases and
-collaborators look "similar" by construction. Pairs linked by MusicBrainz relationships (band
-member, alias, collaboration, co-members of small bands) are removed from the neighbor table and
-from the suggestions. One-off guests (e.g. a featured singer on one album) are not covered yet.
+**Shared credits.** A listen credited to several artists counts for each of them, so band members
+and collaborators look "similar" by construction: true but trivial bridges. Pairs linked by
+MusicBrainz relationships (band member, alias, collaboration, co-members of small bands —
+1.57 M pairs) are removed before ranking. Linkin Park's neighbours are now Three Days Grace,
+System of a Down and Evanescence instead of Mike Shinoda; hit rate barely moves (0.342 → 0.339)
+because only trivial hits disappear. *Limit:* projects with no MusicBrainz relationship remain —
+Fort Minor, Mike Shinoda's solo project, is still Linkin Park's 86th neighbour.
+
+## Engineering notes
+
+- **Why the data is served from Hugging Face:** free, read-only, public, versioned (it is a git
+  repository), and it keeps the app independent from Databricks.
+
+  | Alternative | Why not |
+  |---|---|
+  | Databricks | limited compute, non-commercial use only — the app must never call it |
+  | BigQuery sandbox | tables expire after 60 days, login for every query |
+  | Neon | built to write feedback, not to serve 11 M rows |
+  | GitHub repo | 100 MB per-file limit, data mixed with code |
+  | S3 / Cloud Storage | require a credit card |
+
+- **BigQuery sandbox quota is for life:** 10 GiB that deletions never refund, so only small derived
+  tables are loaded (~0.3 GiB), never the full 3.3 GB aggregate. Every query is dry-run first.
+- **Memory on the free app tier:** loading the neighbours first peaked at 866 MB; reading the
+  Parquet in 500k-row groups straight into preallocated numpy arrays (a CSR index) brought it to
+  ~550 MB. A neighbour lookup is an array slice.
+- **Pinned versions, found the hard way:** Streamlit 1.68 uses `Iterator.prototype.toArray`, which
+  leaves the page blank on Safari before 18.4 → pinned to 1.67; pyarrow ≥ 25 can segfault on
+  Streamlit's short-lived threads (apache/arrow#50471) → pinned to 24.
+- **`recommend()` is pure and deterministic** — same input, same 8 artists — and unit-tested on a
+  toy graph: hop thresholds (every hop ≥ 0.35 similarity, ~25th percentile), tier filter,
+  exclusions, MMR diversification (also across bridges), explanations.
 
 ## Privacy
 
-- The public dataset contains **artist-level aggregates only**: no user ids, no per-user rows; a
-  schema check in the publishing script rejects any user-level column.
+- The public dataset contains **artist-level aggregates only**: no user ids, no per-user rows;
+  pair counts are ≥ 3 listeners.
 - Feedback is stored with a **random session UUID** — no account, IP address, user agent or
   username.
-- Secrets live only in `.env` (git-ignored) or the hosting platform's secret store.
+- Secrets live only in `.env` (git-ignored) or the platforms' secret stores.
 
 ## Repository
 
 ```
 app/            Streamlit UI; core/ (recommend, bridges, data access — pure, tested); db/ (Neon)
 jobs/           extraction, uploads, publishing, BigQuery loading, Databricks job runner
-pipelines/      PySpark jobs: bronze, split & evaluation, PMI / ALS neighbors, serving export
+pipelines/      PySpark jobs: bronze, split & evaluation, NPMI / ALS neighbours, serving export
 dbt/            silver / gold models and data tests
-exploration/    BigQuery + Databricks SQL, EDA and model-comparison notebooks
+exploration/    SQL queries, EDA and model-comparison notebooks
 tests/          pytest (53 tests)
 ```
 
@@ -120,18 +221,20 @@ uv run --env-file .env --extra app streamlit run app/streamlit_app.py
 ```
 
 Pipeline extras: `--extra exploration` (BigQuery, notebooks) and `--extra pipeline`
-(Databricks SDK, dbt). The full refresh, phase by phase, is documented in
+(Databricks SDK, dbt). Every command of the refresh, phase by phase, is in
 [`CLAUDE.md`](CLAUDE.md).
 
 ## Roadmap
 
-- [x] 0 · Setup — repo, CI, tooling
-- [x] 1 · Extraction (DuckDB) and SQL EDA (BigQuery)
-- [x] 2 · Databricks medallion pipeline + dbt tests
-- [x] 3 · Model comparison (NPMI vs ALS) and bridges
-- [x] 4 · Serving on Hugging Face + Streamlit MVP + feedback
-- [ ] 5 · Closed loop: linked history, control group, 4-week discovery rate
-- [ ] 6 · Automation: refresh every two weeks (Databricks Jobs + GitHub Actions)
+| Phase | What | Status |
+|---|---|---|
+| 0 · Setup | repo, CI, tooling | ✅ |
+| 1 · Extraction & exploration | steps 1–5 | ✅ |
+| 2 · Databricks + dbt | steps 6–7 | ✅ |
+| 3 · Model & evaluation | step 8 | ✅ |
+| 4 · Serving & MVP app | steps 9–12, shared-credits filter | ✅ |
+| 5 · Closed loop | Last.fm / ListenBrainz username, exclude known artists, control group, did the discovery last after 4 weeks? | next, after a UI polish |
+| 6 · Automation | every two weeks (dumps on the 1st and 15th) GitHub Actions re-runs steps 1–2 and triggers Databricks | planned |
 
 ## Data & licences
 
