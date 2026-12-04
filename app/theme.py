@@ -25,7 +25,7 @@ COVER_GRADIENTS = (
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Nunito:wght@900&display=swap');
 
 :root {
   --oob-bg: #0A0A0F;
@@ -71,33 +71,30 @@ p, li { line-height: 1.5; }
   font-family: var(--oob-display); font-weight: 800; letter-spacing: -0.04em;
   font-size: clamp(2.3rem, 9vw, 3.6rem); line-height: 1; margin-bottom: 0.7rem;
 }
-/* the O of "Out": a bubble caught while popping */
-.oob-pop { width: 1.02em; height: 1.02em; overflow: visible; margin-right: 0.01em;
-           transform: translateY(0.02em); }
-.oob-pop .ring { transform-box: fill-box; transform-origin: center;
-                 animation: oob-ring 3.2s ease-in-out infinite; }
-.oob-pop .spray { transform-box: view-box; transform-origin: 72px 30px;
-                  animation: oob-spray 3.2s ease-out infinite; }
-@keyframes oob-ring {
-  0%, 100% { transform: scale(1) rotate(0deg); }
-  50% { transform: scale(1.04) rotate(8deg); }
+/* Glass bubble letters: SF Pro Rounded on Apple devices, Nunito elsewhere */
+.stApp .oob-glass-text, .oob-glass-text {
+  font-family: ui-rounded, "SF Pro Rounded", "Nunito", sans-serif !important;
+  font-weight: 900; letter-spacing: 3px;
 }
+/* the O of "Out": a glass bubble caught while popping */
+.oob-pop { width: 1.05em; height: 1.05em; overflow: visible; margin-right: 0.02em;
+           transform: translateY(0.04em); }
+.oob-pop .drops { transform-box: view-box; transform-origin: 76px 26px;
+                  animation: oob-spray 3.4s ease-out infinite; }
 @keyframes oob-spray {
-  0% { transform: scale(0.82); opacity: 0.2; }
-  35% { opacity: 1; }
-  100% { transform: scale(1.18); opacity: 0; }
+  0% { transform: scale(0.85); opacity: 0.3; }
+  30% { opacity: 1; }
+  100% { transform: scale(1.15); opacity: 0; }
 }
-/* "Bubble" drawn by bubbles: one SVG, one small soap bubble per dot of each letter */
-.oob-word { display: block; width: min(100%, 560px); height: auto; margin: 0 auto;
-            overflow: visible; }
-.oob-dot { transform-box: fill-box; transform-origin: center;
-           animation: oob-breathe 3.6s ease-in-out infinite; }
-@keyframes oob-breathe {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-1.6px) scale(1.12); }
+/* "Bubble": inflated glass letters */
+.oob-word { display: block; width: min(100%, 600px); height: auto; margin: -0.2rem auto 0;
+            overflow: visible; animation: oob-float 7s ease-in-out infinite; }
+@keyframes oob-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .oob-dot, .oob-pop .ring, .oob-pop .spray { animation: none; }
+  .oob-word, .oob-pop .drops { animation: none; }
 }
 .oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
                margin: 1.2rem 0 0; }
@@ -245,115 +242,114 @@ p, li { line-height: 1.5; }
 """
 
 
-# 5x7 dot-matrix glyphs ("#" = a bubble); lowercase letters sit on the same baseline.
-GLYPHS = {
-    "B": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
-    "u": (".....", ".....", "#...#", "#...#", "#...#", "#..##", ".##.#"),
-    "b": ("#....", "#....", "#.##.", "##..#", "#...#", "#...#", "####."),
-    "l": ("##.", ".#.", ".#.", ".#.", ".#.", ".#.", "###"),
-    "e": (".....", ".....", ".###.", "#...#", "#####", "#....", ".###."),
-}
-# Rim colors of the bubbles, left to right (pink -> orange -> violet -> blue).
-BUBBLE_HUES = ("#FF2D55", "#FF6B3D", "#FF9F0A", "#BF5AF2", "#7B5CFF", "#0A84FF", "#64D2FF")
-CELL = 10  # SVG units between two dots
+# Glass material shared by the title's bubble letters and the popping O:
+# a light iridescent tint, a white sheen fading downwards, and a filter that adds the
+# specular highlight of a curved surface lit from the upper left plus a thin bright rim.
+GLASS_DEFS = (
+    "<linearGradient id='oob-tint' x1='0' y1='0' x2='1' y2='0'>"
+    "<stop offset='0%' stop-color='#FF2D55' stop-opacity='0.42'/>"
+    "<stop offset='35%' stop-color='#FF9F0A' stop-opacity='0.32'/>"
+    "<stop offset='65%' stop-color='#BF5AF2' stop-opacity='0.40'/>"
+    "<stop offset='100%' stop-color='#0A84FF' stop-opacity='0.45'/></linearGradient>"
+    "<linearGradient id='oob-sheen' x1='0' y1='0' x2='0' y2='1'>"
+    "<stop offset='0%' stop-color='#fff' stop-opacity='0.35'/>"
+    "<stop offset='50%' stop-color='#fff' stop-opacity='0.04'/>"
+    "<stop offset='100%' stop-color='#fff' stop-opacity='0.14'/></linearGradient>"
+    "<filter id='oob-glass' x='-10%' y='-25%' width='120%' height='150%' "
+    "color-interpolation-filters='sRGB'>"
+    # the glass is translucent, so first rebuild a solid silhouette to model the surface
+    "<feComponentTransfer in='SourceAlpha' result='solid'>"
+    "<feFuncA type='discrete' tableValues='0 1 1 1 1 1 1 1'/></feComponentTransfer>"
+    "<feGaussianBlur in='solid' stdDeviation='7' result='bump'/>"
+    "<feSpecularLighting in='bump' surfaceScale='6' specularConstant='1.0' "
+    "specularExponent='45' lighting-color='#ffffff' result='spec'>"
+    "<feDistantLight azimuth='235' elevation='55'/></feSpecularLighting>"
+    "<feComposite in='spec' in2='solid' operator='in' result='gloss'/>"
+    # refraction: a bright band just inside the edge, the middle stays clear
+    "<feMorphology in='solid' operator='erode' radius='6' result='core'/>"
+    "<feComposite in='solid' in2='core' operator='out' result='band'/>"
+    "<feGaussianBlur in='band' stdDeviation='3' result='bandSoft'/>"
+    "<feComposite in='bandSoft' in2='solid' operator='in' result='bandIn'/>"
+    "<feFlood flood-color='#ffffff' flood-opacity='0.28'/>"
+    "<feComposite in2='bandIn' operator='in' result='refraction'/>"
+    "<feMorphology in='solid' operator='erode' radius='1.6' result='inner'/>"
+    "<feComposite in='solid' in2='inner' operator='out' result='edge'/>"
+    "<feGaussianBlur in='edge' stdDeviation='0.5' result='edgeSoft'/>"
+    "<feFlood flood-color='#ffffff' flood-opacity='0.55'/>"
+    "<feComposite in2='edgeSoft' operator='in' result='rim'/>"
+    # glare: a soft white lip along the upper inner edge of each shape
+    "<feOffset in='solid' dx='2' dy='7' result='down'/>"
+    "<feComposite in='solid' in2='down' operator='out' result='lip'/>"
+    "<feGaussianBlur in='lip' stdDeviation='2.2' result='lipSoft'/>"
+    "<feComposite in='lipSoft' in2='solid' operator='in' result='lipIn'/>"
+    "<feFlood flood-color='#ffffff' flood-opacity='0.55'/>"
+    "<feComposite in2='lipIn' operator='in' result='glare'/>"
+    "<feMerge><feMergeNode in='SourceGraphic'/><feMergeNode in='refraction'/>"
+    "<feMergeNode in='gloss'/>"
+    "<feMergeNode in='glare'/><feMergeNode in='rim'/></feMerge></filter>"
+    "<linearGradient id='oob-glow' x1='0' y1='0' x2='1' y2='0'>"
+    "<stop offset='0%' stop-color='#FF2D55'/><stop offset='50%' stop-color='#BF5AF2'/>"
+    "<stop offset='100%' stop-color='#0A84FF'/></linearGradient>"
+    "<filter id='oob-glass-shadow' x='-10%' y='-25%' width='120%' height='160%'>"
+    "<feGaussianBlur stdDeviation='14'/></filter>"
+)
 
 
-def _jitter(*key: int) -> float:
-    """Deterministic pseudo-random number in [-1, 1] (same title on every render)."""
-    h = 2166136261
-    for k in key:
-        h = ((h ^ (k & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
-    return (h % 2001) / 1000 - 1
+def _glass_text(word: str, x: float, y: float, size: float, puff: float) -> str:
+    """``word`` as inflated glass.
 
-
-def bubble_dots(word: str = "Bubble") -> list[tuple[float, float, float, int]]:
-    """Centers, radius and hue index of the bubbles that draw ``word`` (letters in GLYPHS)."""
-    dots, x0 = [], 0
-    total = sum(len(GLYPHS[ch][0]) + 1 for ch in word) - 1
-    for i, ch in enumerate(word):
-        glyph = GLYPHS[ch]
-        for row, line in enumerate(glyph):
-            for col, cell in enumerate(line):
-                if cell != "#":
-                    continue
-                x, y = x0 + col, row
-                cx = (x + 0.5) * CELL + 0.6 * _jitter(i, row, col, 1)
-                cy = (y + 0.5) * CELL + 0.6 * _jitter(i, row, col, 2)
-                r = CELL * (0.56 + 0.07 * _jitter(i, row, col, 3))
-                hue = min(len(BUBBLE_HUES) - 1, x * len(BUBBLE_HUES) // total)
-                dots.append((round(cx, 2), round(cy, 2), round(r, 2), hue))
-        x0 += len(glyph[0]) + 1
-    return dots
+    The letters (with a round-joined stroke that puffs them) are used as a mask, and the glass
+    is painted once inside it: overlapping translucent fill and stroke would otherwise show a
+    second outline inside every letter.
+    """
+    w = escape(word)
+    shape = (
+        f"<text x='{x}' y='{y}' text-anchor='middle' font-size='{size}' "
+        f"class='oob-glass-text' fill='#fff' stroke='#fff' stroke-width='{puff}' "
+        f"stroke-linejoin='round'>{w}</text>"
+    )
+    area = "x='0' y='0' width='640' height='190'"
+    return (
+        f"<mask id='oob-letters' maskUnits='userSpaceOnUse' {area}>{shape}</mask>"
+        # a soft colored glow under the glass instead of a dark shadow
+        f"<g transform='translate(0 12)' filter='url(#oob-glass-shadow)' opacity='0.45'>"
+        f"<rect {area} fill='url(#oob-glow)' mask='url(#oob-letters)'/></g>"
+        f"<g filter='url(#oob-glass)'>"
+        f"<rect {area} fill='url(#oob-tint)' mask='url(#oob-letters)'/>"
+        f"<rect x='0' y='20' width='640' height='160' fill='url(#oob-sheen)' "
+        f"mask='url(#oob-letters)'/></g>"
+    )
 
 
 def bubble_word(word: str = "Bubble") -> str:
-    """SVG of ``word`` written with small soap bubbles that breathe in a left-to-right wave."""
-    dots = bubble_dots(word)
-    width = max(cx + r for cx, _, r, _ in dots) + 4
-    height = 7 * CELL + 4
-    defs = "".join(
-        f"<radialGradient id='oob-film{i}' cx='50%' cy='50%' r='50%'>"
-        f"<stop offset='0%' stop-color='{c}' stop-opacity='0.05'/>"
-        f"<stop offset='62%' stop-color='{c}' stop-opacity='0.30'/>"
-        f"<stop offset='88%' stop-color='{c}' stop-opacity='0.95'/>"
-        f"<stop offset='100%' stop-color='#ffffff' stop-opacity='0.9'/></radialGradient>"
-        for i, c in enumerate(BUBBLE_HUES)
-    )
-    bubbles = "".join(
-        f"<g class='oob-dot' style='animation-delay:{-3.6 + cx / width * 1.8:.2f}s'>"
-        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='url(#oob-film{hue})' "
-        f"stroke='rgba(255,255,255,0.35)' stroke-width='0.5'/>"
-        f"<circle cx='{cx - r * 0.38:.2f}' cy='{cy - r * 0.38:.2f}' r='{r * 0.24:.2f}' "
-        f"fill='#fff' opacity='0.85'/></g>"
-        for cx, cy, r, hue in dots
-    )
+    """SVG of ``word`` as glass bubble letters (inflated, translucent, glossy)."""
     return (
-        f"<svg class='oob-word' viewBox='-2 -2 {width:.0f} {height}' aria-hidden='true' "
-        f"focusable='false'><defs>{defs}</defs>{bubbles}</svg>"
+        "<svg class='oob-word' viewBox='0 0 640 190' aria-hidden='true' focusable='false'>"
+        f"<defs>{GLASS_DEFS}</defs>{_glass_text(word, 320, 146, 144, 9)}</svg>"
     )
 
 
 def popping_o() -> str:
-    """The O of "Out" as a soap bubble that is popping.
-
-    A translucent film with a thin iridescent rim, torn open at the upper right (a
-    56-degree gap), with streaks and droplets flying out of the tear.
-    """
-    streaks = "".join(
-        f"<line x1='{a}' y1='{b}' x2='{c}' y2='{d}' stroke='#fff' stroke-width='3.2' "
-        f"stroke-linecap='round' opacity='0.9'/>"
-        for a, b, c, d in (
-            (78.9, 15.0, 85.1, 7.1),
-            (89.4, 21.2, 99.6, 13.2),
-            (92.9, 32.9, 103.0, 28.4),
-        )
+    """The O of "Out" as a glass bubble that is popping: a ring torn at the upper right,
+    with a few glass droplets flying out of the tear."""
+    drops = "".join(
+        f"<circle cx='{x}' cy='{y}' r='{r}' fill='url(#oob-tint)' stroke='#fff' "
+        f"stroke-opacity='0.6' stroke-width='0.8'/>"
+        for x, y, r in ((86, 16, 4.5), (97, 34, 3.2), (74, 4, 2.6), (99, 12, 2.0))
     )
-    droplets = "".join(
-        f"<circle cx='{x}' cy='{y}' r='{r}' fill='{c}'/>"
-        for x, y, r, c in (
-            (75.4, 4.3, 3.0, "#FF9F0A"),
-            (100.4, 3.4, 3.6, "#FF2D55"),
-            (111.5, 16.5, 2.4, "#FFD60A"),
-            (106.3, 38.0, 3.2, "#BF5AF2"),
-            (118.0, 6.1, 2.0, "#64D2FF"),
-        )
+    ring = (
+        "<circle cx='48' cy='54' r='34' fill='none' stroke='{paint}' stroke-width='17' "
+        "stroke-linecap='round' stroke-dasharray='176 38' transform='rotate(-14 48 54)'/>"
     )
     return (
         "<svg class='oob-pop' viewBox='0 0 100 100' aria-hidden='true' focusable='false'>"
-        "<defs><linearGradient id='oob-pop-rim' x1='0' y1='1' x2='1' y2='0'>"
-        "<stop offset='0%' stop-color='#0A84FF'/><stop offset='35%' stop-color='#BF5AF2'/>"
-        "<stop offset='70%' stop-color='#FF2D55'/><stop offset='100%' stop-color='#FF9F0A'/>"
-        "</linearGradient><radialGradient id='oob-pop-film' cx='50%' cy='50%' r='50%'>"
-        "<stop offset='55%' stop-color='#BF5AF2' stop-opacity='0.04'/>"
-        "<stop offset='100%' stop-color='#FF2D55' stop-opacity='0.38'/></radialGradient></defs>"
-        "<g class='ring'>"
-        "<circle cx='50' cy='52' r='38' fill='url(#oob-pop-film)'/>"
-        "<circle cx='50' cy='52' r='38' fill='none' stroke='url(#oob-pop-rim)' "
-        "stroke-width='8' stroke-linecap='round' stroke-dasharray='201.6 37.1' "
-        "transform='rotate(-10.0 50 52)'/>"
-        "<ellipse cx='35' cy='37' rx='8' ry='5' fill='#fff' opacity='0.85' "
-        "transform='rotate(-35 35 37)'/></g>"
-        f"<g class='spray'>{streaks}{droplets}</g></svg>"
+        f"<defs>{GLASS_DEFS.replace('oob-', 'oob-o-')}</defs>"
+        "<g filter='url(#oob-o-glass)'>"
+        + ring.format(paint="url(#oob-o-tint)")
+        + ring.format(paint="url(#oob-o-sheen)")
+        + "</g><g class='drops' filter='url(#oob-o-glass)'>"
+        + drops.replace("oob-tint", "oob-o-tint")
+        + "</g></svg>"
     )
 
 
