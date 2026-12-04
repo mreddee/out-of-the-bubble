@@ -111,14 +111,11 @@ p, li { line-height: 1.5; }
 }
 .oob-title-line * { font-family: inherit !important; }
 .oob-title-small { font-size: clamp(2.6rem, 11vw, 4.6rem); }
-.oob-title-big { font-size: clamp(4.4rem, 22vw, 8.6rem); margin-top: -0.04em; }
+.oob-title-big { font-size: clamp(3.3rem, 16vw, 6.4rem); margin-top: -0.02em; }
 /* the O of "Out": a black bubble, same outline and glow, caught while popping */
 .oob-pop { height: 0.78em; width: 0.62em; overflow: visible; margin-right: 0.03em;
            transform: skewX(-9deg); flex: 0 0 auto;
-           filter: drop-shadow(0 0 2px #E4E8FF)
-                   drop-shadow(0 0 5px rgba(200, 190, 255, 0.95))
-                   drop-shadow(0 0 12px rgba(140, 110, 255, 0.9))
-                   drop-shadow(0 0 26px rgba(90, 110, 255, 0.6)); }
+           filter: drop-shadow(0 0 6px rgba(170, 150, 255, 0.55)); }
 .oob-pop .ring { transform-box: view-box; transform-origin: 40px 52px;
                  animation: oob-burst-ring 2.8s ease-in-out infinite; }
 .oob-pop .drops { transform-box: view-box; transform-origin: 40px 52px;
@@ -283,55 +280,61 @@ p, li { line-height: 1.5; }
 
 
 def popping_o() -> str:
-    """The O of "Out": a black bubble bursting in every direction. The oval ring (as tall as
-    the condensed capitals) is torn into uneven fragments pushed outwards, while droplets and
-    short streaks fly out radially; outline and glow come from CSS, as for the letters."""
-    drops = "".join(
-        f"<circle cx='{x}' cy='{y}' r='{r}' fill='#0B0B10'/>"
-        for x, y, r in (
-            (84.3, 64.1, 4.6),
-            (73.4, 99.6, 3.2),
-            (45.7, 121.6, 2.4),
-            (17.4, 102.2, 4.6),
-            (-5.6, 78.0, 3.2),
-            (-13.4, 37.4, 2.4),
-            (9.7, 8.9, 4.6),
-            (34.8, -11.6, 3.2),
-            (67.3, -8.6, 2.4),
-            (81.3, 28.4, 4.6),
+    """The O of "Out": a real soap bubble caught while popping. A clear film with iridescent
+    colors gathering towards the rim and a white highlight; the rim tears into thin arcs
+    drifting outwards while droplets fly off in every direction (360 degrees)."""
+    arcs = "".join(
+        f"<path d='M {x1} {y1} A 30 40 0 0 1 {x2} {y2}' transform='translate({dx} {dy})'/>"
+        for x1, y1, x2, y2, dx, dy in (
+            (38.95, 12.02, 62.98, 26.29, 1.22, -3.65),
+            (66.49, 33.22, 66.96, 69.53, 6.0, -0.14),
+            (63.64, 76.63, 41.05, 91.98, 0.91, 2.38),
+            (33.76, 91.13, 14.02, 72.0, -4.11, 7.55),
+            (11.16, 63.03, 15.13, 29.63, -3.95, -0.83),
+            (19.93, 22.27, 35.82, 12.39, -2.11, -6.04),
         )
     )
-    streaks = "".join(
-        f"<line x1='{a}' y1='{b}' x2='{c}' y2='{d}' stroke='#0B0B10' stroke-width='4' "
-        f"stroke-linecap='round'/>"
-        for a, b, c, d in (
-            (71.7, 75.5, 77.8, 80.0),
-            (49.5, 97.4, 51.3, 106.1),
-            (21.7, 92.7, 18.2, 100.5),
-            (4.6, 64.2, -2.2, 66.5),
-            (8.3, 28.5, 2.2, 24.0),
-            (30.5, 6.6, 28.7, -2.1),
-            (58.3, 11.3, 61.8, 3.5),
-            (75.4, 39.8, 82.2, 37.5),
+    drops = "".join(
+        f"<circle cx='{x}' cy='{y}' r='{r}'/>"
+        for x, y, r in (
+            (76.6, 52.0, 2.4),
+            (73.82, 80.97, 1.5),
+            (67.31, 97.66, 1.0),
+            (43.73, 100.55, 2.4),
+            (31.05, 104.26, 1.5),
+            (8.72, 92.88, 1.0),
+            (7.02, 73.17, 2.4),
+            (0.1, 45.47, 1.5),
+            (0.54, 26.66, 1.0),
+            (20.84, 10.42, 2.4),
+            (31.05, -0.26, 1.5),
+            (54.88, -2.93, 1.0),
+            (62.82, 13.85, 2.4),
+            (78.07, 34.8, 1.5),
         )
     )
     return (
-        "<svg class='oob-pop' viewBox='0 0 80 100' aria-hidden='true' focusable='false'>"
-        # six fragments of different lengths, each pushed outwards by a different amount
-        "<g class='ring' fill='none' stroke='#0B0B10' stroke-width='17' stroke-linecap='butt'>"
-        + "".join(
-            f"<path d='M {x1} {y1} A 27 38 0 0 1 {x2} {y2}' transform='translate({dx} {dy})'/>"
-            for x1, y1, x2, y2, dx, dy in (
-                (42.82, 14.21, 64.67, 36.54, 2.35, -4.55),
-                (66.41, 44.1, 60.68, 76.43, 6.79, 2.38),
-                (56.62, 81.94, 36.24, 89.63, 0.78, 4.08),
-                (30.77, 87.71, 13.8, 61.19, -5.95, 7.53),
-                (13.02, 53.33, 21.24, 24.67, -4.64, -2.64),
-                (25.69, 19.77, 39.06, 14.02, -1.75, -8.08),
-            )
-        )
-        + "</g>"
-        f"<g class='drops'>{streaks}{drops}</g></svg>"
+        "<svg class='oob-pop' viewBox='0 0 80 100' aria-hidden='true' focusable='false'><defs>"
+        "<radialGradient id='oob-o-film' cx='50%' cy='50%' r='50%'>"
+        "<stop offset='0%' stop-color='#ffffff' stop-opacity='0.02'/>"
+        "<stop offset='58%' stop-color='#BF5AF2' stop-opacity='0.10'/>"
+        "<stop offset='78%' stop-color='#FF6FA8' stop-opacity='0.30'/>"
+        "<stop offset='90%' stop-color='#64D2FF' stop-opacity='0.50'/>"
+        "<stop offset='100%' stop-color='#ffffff' stop-opacity='0.75'/></radialGradient>"
+        "<linearGradient id='oob-o-rim' x1='0' y1='0' x2='1' y2='1'>"
+        "<stop offset='0%' stop-color='#FF9FD0'/><stop offset='25%' stop-color='#FFD27A'/>"
+        "<stop offset='50%' stop-color='#9DF5C0'/><stop offset='75%' stop-color='#7FD8FF'/>"
+        "<stop offset='100%' stop-color='#C9A6FF'/></linearGradient></defs>"
+        "<g class='ring'>"
+        "<ellipse cx='40' cy='52' rx='30' ry='40' fill='url(#oob-o-film)' opacity='0.9'/>"
+        # torn rim: thin iridescent arcs drifting outwards
+        f"<g fill='none' stroke='url(#oob-o-rim)' stroke-width='3.2' stroke-linecap='round'>"
+        f"{arcs}</g>"
+        # highlight of the light source on the film
+        "<ellipse cx='28' cy='30' rx='8' ry='4.5' fill='#fff' opacity='0.85' "
+        "transform='rotate(-40 28 30)'/><circle cx='22' cy='42' r='2' fill='#fff' opacity='0.7'/>"
+        "</g>"
+        f"<g class='drops' fill='#EAF2FF' opacity='0.95'>{drops}</g></svg>"
     )
 
 
