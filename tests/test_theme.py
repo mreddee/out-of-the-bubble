@@ -21,6 +21,7 @@ def test_artist_names_are_escaped() -> None:
 def test_logo_is_an_accessible_heading_with_solid_and_outlined_words() -> None:
     html = bubble_title()
     assert "role='heading'" in html and "aria-label='Out of the bubble'" in html
+    assert "class='oob-tagline'" in html
     assert html.count(">Out of the bubble</text>") == 2  # solid outside, outline inside
     assert "mask='url(#oob-outside)'" in html and "clip-path='url(#oob-inside)'" in html
 

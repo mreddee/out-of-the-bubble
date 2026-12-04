@@ -70,13 +70,21 @@ CSS = """
 p, li { line-height: 1.5; }
 
 /* ---------------------------------------------------------------- hero: the logo */
-.oob-hero { text-align: center; margin: 0 0 0.6rem; }
+.oob-hero { position: relative; text-align: center; margin: -0.6rem 0 0.4rem; }
 .oob-logo { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto;
             overflow: visible; }
 .stApp .oob-logo text { font-family: "Montserrat", "Arial Black", sans-serif !important;
                         font-weight: 900; }
-.oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
-               margin: 1.2rem 0 0; }
+/* the tagline sits inside the lower half of the bubble, under the words; on phones the bubble
+   is too small for it, so it goes back below the logo */
+.oob-tagline { position: absolute; left: 50%; top: 66%; width: 35%; margin: 0;
+               transform: translateX(-50%); text-align: center; line-height: 1.35;
+               color: #D4D2E6; font-size: clamp(0.72rem, 1.5vw, 0.9rem); }
+.oob-tagline b { color: var(--oob-cyan); }
+@media (max-width: 640px) {
+  .oob-tagline { position: static; transform: none; width: auto; margin: 0.4rem 0 0;
+                 font-size: 1rem; color: var(--oob-muted); }
+}
 
 /* ---------------------------------------------------------------- steps */
 .oob-step { display: flex; align-items: baseline; gap: 0.6rem; margin: 2.2rem 0 0.8rem;
@@ -101,8 +109,12 @@ p, li { line-height: 1.5; }
 /* radio groups as glass cards (Streamlit 1.67 DOM: group > option wrapper > label + caption) */
 [data-testid="stRadioGroup"] {
   display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+  align-items: stretch !important;  /* every card as tall as the tallest of its row */
 }
 [data-testid="stRadioGroup"] > div {
+  /* no explicit height: a percentage height would switch off the grid's stretching */
+  box-sizing: border-box; align-self: stretch !important; height: auto !important;
+  min-height: 4.9rem;  /* the same size in both questions */
   position: relative; margin: 0; padding: 0.85rem 1rem 0.9rem; border-radius: 18px;
   background: var(--oob-glass); border: 1px solid var(--oob-line);
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
@@ -243,7 +255,7 @@ def logo() -> str:
         "Out of the bubble</text>"
     )
     return (
-        "<svg class='oob-logo' viewBox='150 40 1270 660' aria-hidden='true' focusable='false'>"
+        "<svg class='oob-logo' viewBox='150 78 1270 590' aria-hidden='true' focusable='false'>"
         "<defs>"
         "<linearGradient id='oob-rim' x1='0.1' y1='0.1' x2='0.55' y2='1'>"
         "<stop offset='0%' stop-color='#B20FB6'/><stop offset='45%' stop-color='#5B2FD8'/>"
@@ -272,7 +284,7 @@ def logo() -> str:
         # highlights
         "<circle cx='680' cy='243' r='34' fill='#fff' opacity='0.95' filter='url(#oob-blur-s)'/>"
         "<circle cx='757' cy='216' r='11' fill='#fff' opacity='0.55' filter='url(#oob-blur-s)'/>"
-        "<circle cx='903' cy='497' r='26' fill='#fff' opacity='0.35' filter='url(#oob-blur-s)'/>"
+        "<circle cx='1005' cy='438' r='20' fill='#fff' opacity='0.35' filter='url(#oob-blur-s)'/>"
         # the words: solid outside the bubble, outline only inside it
         "<g mask='url(#oob-outside)'>" + text.format(fill="fill='#36E9FF'") + "</g>"
         "<g clip-path='url(#oob-inside)'>" + text.format(fill="fill='none'") + "</g>"
@@ -280,11 +292,19 @@ def logo() -> str:
     )
 
 
+TAGLINE = (
+    "Lesser-known artists connected to what you love, and <b>why</b> each one is suggested. "
+    "No account needed."
+)
+
+
 def bubble_title() -> str:
-    """Hero: the logo, announced to screen readers as a heading."""
+    """Hero: the logo (announced to screen readers as a heading) with the tagline inside the
+    bubble."""
     return (
-        "<div class='oob-hero' role='heading' aria-level='1' aria-label='Out of the bubble'>"
-        f"{logo()}</div>"
+        "<div class='oob-hero'><div role='heading' aria-level='1' "
+        f"aria-label='Out of the bubble'>{logo()}</div>"
+        f"<p class='oob-tagline'>{TAGLINE}</p></div>"
     )
 
 

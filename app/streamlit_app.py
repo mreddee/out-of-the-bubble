@@ -46,7 +46,7 @@ DISTANCES = {
 TIER_LABELS = {
     # no listener counts: ours come from ListenBrainz users and would not match any
     # streaming service, so the tiers are described in words
-    "less_known": ("Less known", "known in their scene, rarely on big playlists"),
+    "less_known": ("Less known", "known in their scene"),
     "niche": ("Niche", "a small, devoted following"),
     "hidden_gems": ("Hidden gems", "barely discovered yet"),
 }
@@ -120,11 +120,6 @@ def screen_questions(data: ServingData) -> None:
     for key, value in st.session_state.answers.items():
         st.session_state.setdefault(key, value)
     st.markdown(theme.bubble_title(), unsafe_allow_html=True)
-    st.markdown(
-        "<p class='oob-tagline' style='text-align:center'>Lesser-known artists connected to "
-        "what you love, and <b>why</b> each one is suggested. No account needed.</p>",
-        unsafe_allow_html=True,
-    )
 
     st.markdown(
         theme.step_header(1, f"Pick {MIN_SEEDS}–{MAX_SEEDS} artists you love"),
@@ -282,7 +277,7 @@ def screen_results(data: ServingData) -> None:
             for col, (name, url) in zip(link_cols, listen_links(a).items(), strict=True):
                 col.link_button(name, url, use_container_width=True)
             chosen = st.session_state.feedback.get(s.artist_id)
-            fb_cols = st.columns([1, 1, 1.3, 1.3])
+            fb_cols = st.columns(4)  # equal widths, like the links
             for col, (value, text_label) in zip(fb_cols, FEEDBACK.items(), strict=False):
                 if col.button(
                     text_label,
