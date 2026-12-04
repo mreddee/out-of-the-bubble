@@ -18,13 +18,10 @@ def test_artist_names_are_escaped() -> None:
     assert "<img" not in cover(7, evil)
 
 
-def test_bubble_title_is_glass_text_with_an_accessible_name() -> None:
+def test_bubble_title_has_a_popping_o_and_an_accessible_name() -> None:
     html = bubble_title()
     assert "aria-label='Out of the Bubble'" in html
-    assert ">Bubble</text>" in html and "url(#oob-glass)" in html
-    assert "class='oob-pop'" in html  # the popping O
-    # the O has its own gradient ids, so the two SVGs never clash
-    assert "id='oob-o-tint'" in html and html.count("id='oob-tint'") == 1
+    assert "class='oob-pop'" in html and ">ut of the</span>" in html and ">Bubble</div>" in html
 
 
 def test_initials() -> None:
