@@ -125,7 +125,7 @@ def screen_questions(data: ServingData) -> None:
                 st.rerun()
     if len(seeds) < MAX_SEEDS:
         query = st.text_input(
-            "Search an artist", placeholder="e.g. Radiohead, Björk, Charli xcx", key="query"
+            "Search an artist", placeholder="e.g. Bob Dylan, Queen, Lucio Dalla", key="query"
         )
         for a in data.search(query, limit=6):
             if a.artist_id in seeds:

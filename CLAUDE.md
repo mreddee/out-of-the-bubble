@@ -216,7 +216,7 @@ Parquet su Hugging Face, `recommend()` testata, app Streamlit con le schermate 1
   - Punteggio: somma, sugli artisti di partenza, del prodotto delle similarità lungo il percorso migliore.
   - Diversificazione MMR con λ = 0,7, calcolata sulla similarità tra vicini: sostituisce gli embedding finché ALS non viene esportato.
   - Spiegazione: il percorso migliore; per `near` si mostra un ponte con `best_bridge` quando c'è.
-- **`app/core/data.py`:** vicini in memoria in formato CSR (circa 100 MB) e ricerca senza accenti, con le corrispondenze esatte per prime. Gli artisti senza nome su MusicBrainz sono esclusi.
+- **`app/core/data.py`:** vicini in memoria in formato CSR (circa 100 MB) e ricerca che ignora maiuscole, accenti e punteggiatura (MusicBrainz scrive "alt‐J" con il trattino Unicode U+2010), trova anche il cognome e le parti di parola ("dalla" → Lucio Dalla, "head" → Radiohead). Ordine: punteggio = qualità della corrispondenza (nome esatto, parola intera o inizio del nome, inizio di parola, interno) + log10 degli ascoltatori. Gli artisti senza nome su MusicBrainz sono esclusi.
 - **App:** `app/streamlit_app.py`, tema in `.streamlit/config.toml`. Le dipendenze per Community Cloud sono in `app/requirements.txt`, generato da `uv.lock`, e la CI ne verifica l'allineamento. Esempio dei segreti in `.streamlit/secrets.toml.example`.
 - **Filtro dei crediti condivisi** (02/12/2026):
   - `jobs/extract_artist_metadata.py` estrae anche `artist_relations`, cioè le relazioni artista–artista di MusicBrainz (dati core, CC0): 1,75 milioni di righe dal dump JSON del 28/11/2026.

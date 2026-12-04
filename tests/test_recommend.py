@@ -1,12 +1,13 @@
 """recommend(): distances, tier filter, exclusions, MMR, determinism and explanations."""
 
+import math
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from app.core.data import ServingData, fold
+from app.core.data import SearchKey, ServingData, fold, normalize
 from app.core.recommend import ArtistInfo, explain, recommend
 
 # Graph: seed 0 -> {1, 2} (direct), 1 -> {3, 4}, 2 -> {5}, 3 -> {6}, 4 -> {7}.
@@ -178,3 +179,54 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     assert [a.name for a in data.search("bjorn")] == ["Bjorn"]  # exact match first
     assert data.search("b") == []
     assert fold("Sigur Rós") == "sigur ros"
+
+
+def _search_data(names_listeners: list[tuple[str, int]]) -> ServingData:
+    artists = {
+        i: ArtistInfo(i, f"m{i}", name, listeners, "niche")
+        for i, (name, listeners) in enumerate(names_listeners)
+    }
+    keys = [
+        SearchKey(
+            f" {normalize(a.name)} ",
+            normalize(a.name).replace(" ", ""),
+            i,
+            math.log10(1 + a.listeners),
+        )
+        for i, a in artists.items()
+    ]
+    return ServingData(artists, None, None, None, keys, "test", {})
+
+
+def test_normalize_treats_punctuation_as_space() -> None:
+    assert normalize("alt\u2010J") == "alt j"  # MusicBrainz uses the Unicode hyphen
+    assert normalize("AC/DC") == "ac dc"
+    assert normalize("Guns N\u2019 Roses") == "guns n roses"
+    assert normalize("!!!") == ""
+
+
+def test_search_ignores_punctuation_and_spaces() -> None:
+    data = _search_data([("alt\u2010J", 8626), ("AC/DC", 9000), ("Daniel Everidge", 900)])
+    for q in ("alt-j", "alt j", "altj", "ALT\u2010J"):
+        assert [a.name for a in data.search(q)] == ["alt\u2010J"], q
+    assert [a.name for a in data.search("acdc")] == ["AC/DC"]
+    assert data.search("daniele") == []  # no match across a word boundary
+    assert data.search("-") == []
+
+
+def test_search_finds_surnames_and_inner_words() -> None:
+    data = _search_data(
+        [
+            ("Radiohead", 25287),
+            ("Headache", 1283),
+            ("Head Automatica", 550),
+            ("Lucio Dalla", 774),
+            ("Dixon Dallas", 484),
+            ("Pino Daniele", 536),
+        ]
+    )
+    # A whole-word surname beats a more listened word prefix.
+    assert [a.name for a in data.search("dalla")] == ["Lucio Dalla", "Dixon Dallas"]
+    assert [a.name for a in data.search("daniele")] == ["Pino Daniele"]
+    # An inner match on a much more listened artist beats obscure prefixes.
+    assert [a.name for a in data.search("head", limit=2)] == ["Radiohead", "Headache"]

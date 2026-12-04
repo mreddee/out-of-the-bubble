@@ -9,7 +9,9 @@ Files come from the public Hugging Face dataset (``HF_DATASET_REPO``) or from a 
 
 from __future__ import annotations
 
+import heapq
 import logging
+import math
 import sys
 import time
 import unicodedata
@@ -39,13 +41,38 @@ def fold(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
+def normalize(text: str) -> str:
+    """``fold`` plus punctuation to spaces: "alt‐J" -> "alt j", "AC/DC" -> "ac dc".
+
+    Any non-alphanumeric character counts as a separator, so the Unicode hyphen (U+2010) that
+    MusicBrainz uses in "alt‐J" behaves like the keyboard "-".
+    """
+    return " ".join("".join(c if c.isalnum() else " " for c in fold(text)).split())
+
+
+@dataclass(frozen=True, slots=True)
+class SearchKey:
+    words: str  # normalized name padded with spaces, " lucio dalla ", for whole-word checks
+    compact: str  # normalized name without spaces, "luciodalla", for punctuation-free matching
+    artist_id: int
+    popularity: float  # log10(1 + listeners)
+
+
+# Match quality, added to popularity (log10 of listeners), so a strong match can beat an artist
+# up to ~10x more listened. Example: "dalla" -> Lucio Dalla (whole word) before Dixon Dallas
+# (word prefix); "head" -> Radiohead (inner, 25k listeners) before Headache (prefix, 1.3k).
+EXACT_BONUS = 10.0  # always first
+WORD_BONUS = 1.0  # the name starts with the query, or the query is a whole word ("dalla")
+WORD_PREFIX_BONUS = 0.5  # a word in the name starts with the query ("dall")
+
+
 @dataclass
 class ServingData:
     artists: dict[int, ArtistInfo]
     offsets: object  # numpy int64 array, len = max artist id + 2
     neighbor_ids: object  # numpy int32 array
     similarities: object  # numpy float32 array
-    search_keys: list[tuple[str, int]]  # (folded name, artist id), most listened first
+    search_keys: list[SearchKey]
     snapshot: str
     related: dict[int, frozenset[int]]  # same-project relationships (band members, aliases...)
 
@@ -122,10 +149,15 @@ class ServingData:
                 strict=True,
             ):
                 related.setdefault(a, set()).add(b)
-        search_keys = sorted(
-            ((fold(info.name), a) for a, info in artists.items()),
-            key=lambda kv: (-artists[kv[1]].listeners, kv[1]),
-        )
+        search_keys = []
+        for a, info in artists.items():
+            words = normalize(info.name)
+            if words:
+                search_keys.append(
+                    SearchKey(
+                        f" {words} ", words.replace(" ", ""), a, math.log10(1 + info.listeners)
+                    )
+                )
         return cls(
             artists=artists,
             offsets=offsets.astype(np.int64),
@@ -172,20 +204,35 @@ class ServingData:
         return out
 
     def search(self, query: str, limit: int = 10) -> list[ArtistInfo]:
-        """Artists whose name contains ``query`` (accent-insensitive).
+        """Artists matching ``query``, ignoring case, accents and punctuation.
 
-        Exact matches first, then names starting with the query, then the rest; within each
-        group the most listened first.
+        Punctuation counts as a space and the query may appear anywhere inside the words, so
+        "alt-j" and "alt j" find "alt‐J", "dalla" finds "Lucio Dalla" and "head" finds
+        "Radiohead". Typing without spaces works on the whole name only ("altj", "acdc"), never
+        across words ("daniele" does not match "Daniel Everidge"). Results are
+        ranked by match quality (exact name, name start or whole word such as a surname, word
+        start, anywhere) plus popularity: see the ``*_BONUS`` constants.
         """
-        q = fold(query.strip())
-        if len(q) < 2:
+        q = normalize(query)
+        qc = q.replace(" ", "")
+        if len(qc) < 2:
             return []
-        exact, prefix, inner = [], [], []
-        for key, a in self.search_keys:
-            if key == q:
-                exact.append(a)
-            elif key.startswith(q):
-                prefix.append(a)
-            elif q in key:
-                inner.append(a)
-        return [self.artists[a] for a in (exact + prefix + inner)[:limit]]
+        whole, start = f" {q} ", f" {q}"
+        scored = []
+        for k in self.search_keys:
+            if qc not in k.compact:
+                continue
+            if k.compact == qc:
+                bonus = EXACT_BONUS
+            elif q in k.words:
+                if whole in k.words or k.words.startswith(start):
+                    bonus = WORD_BONUS
+                elif start in k.words:
+                    bonus = WORD_PREFIX_BONUS
+                else:
+                    bonus = 0.0
+            else:  # spans a word boundary: "daniele" in "Daniel Everidge"
+                continue
+            scored.append((bonus + k.popularity, -k.artist_id))
+        best = heapq.nlargest(limit, scored)
+        return [self.artists[-neg_id] for _, neg_id in best]
