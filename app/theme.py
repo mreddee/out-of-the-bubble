@@ -80,13 +80,13 @@ p, li { line-height: 1.5; }
    width; on phones one line would need ~7 px text, so there it wraps */
 .stApp .oob-hero p.oob-tagline {
   margin: 0.2rem 0 0; white-space: nowrap; text-align: center; line-height: 1.3;
-  color: var(--oob-cyan); font-weight: 600;
+  color: var(--oob-text); font-weight: 600;
   /* Streamlit sizes markdown paragraphs too: hence the specific selector */
-  font-size: 0.8rem; font-size: 1.8cqi !important;  /* ~90% of the logo */
+  font-size: 0.85rem; font-size: 1.9cqi !important;  /* ~95% of the logo */
 }
-.stApp .oob-hero p.oob-tagline b { color: var(--oob-pink); }
+.stApp .oob-hero p.oob-tagline b { color: #fff; font-weight: 800; }
 @media (max-width: 640px) {
-  .stApp .oob-hero p.oob-tagline { white-space: normal; font-size: 0.98rem !important; }
+  .stApp .oob-hero p.oob-tagline { white-space: normal; font-size: 1.05rem !important; }
 }
 
 /* ---------------------------------------------------------------- steps */
