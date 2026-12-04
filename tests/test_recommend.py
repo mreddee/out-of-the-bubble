@@ -1,6 +1,5 @@
 """recommend(): distances, tier filter, exclusions, MMR, determinism and explanations."""
 
-import math
 from pathlib import Path
 
 import pyarrow as pa
@@ -186,15 +185,7 @@ def _search_data(names_listeners: list[tuple[str, int]]) -> ServingData:
         i: ArtistInfo(i, f"m{i}", name, listeners, "niche")
         for i, (name, listeners) in enumerate(names_listeners)
     }
-    keys = [
-        SearchKey(
-            f" {normalize(a.name)} ",
-            normalize(a.name).replace(" ", ""),
-            i,
-            math.log10(1 + a.listeners),
-        )
-        for i, a in artists.items()
-    ]
+    keys = [SearchKey.of(a.name, i, a.listeners) for i, a in artists.items()]
     return ServingData(artists, None, None, None, keys, "test", {})
 
 
@@ -203,6 +194,13 @@ def test_normalize_treats_punctuation_as_space() -> None:
     assert normalize("AC/DC") == "ac dc"
     assert normalize("Guns N\u2019 Roses") == "guns n roses"
     assert normalize("!!!") == ""
+    assert normalize("MØ") == "mo"
+    assert normalize("Dawid Podsiadło") == "dawid podsiadlo"
+    assert normalize("A$AP Rocky") == "asap rocky"
+    assert normalize("Mumford & Sons") == normalize("mumford and sons") == "mumford and sons"
+    assert normalize("R.E.M.") == normalize("rem") == "rem"
+    assert normalize("C.C.C.P. – Fedeli alla linea") == "cccp fedeli alla linea"
+    assert normalize("will.i.am") == "will i am"  # a lone initial stays a word
 
 
 def test_search_ignores_punctuation_and_spaces() -> None:
@@ -212,6 +210,14 @@ def test_search_ignores_punctuation_and_spaces() -> None:
     assert [a.name for a in data.search("acdc")] == ["AC/DC"]
     assert data.search("daniele") == []  # no match across a word boundary
     assert data.search("-") == []
+
+
+def test_search_symbols_and_special_letters() -> None:
+    data = _search_data([("MØ", 5902), ("!!!", 900), ("$uicideboy$", 5000), ("M.I.A.", 8182)])
+    assert [a.name for a in data.search("mo")] == ["MØ"]
+    assert [a.name for a in data.search("!!!")] == ["!!!"]
+    assert [a.name for a in data.search("suicideboys")] == ["$uicideboy$"]
+    assert [a.name for a in data.search("mia")] == ["M.I.A."]
 
 
 def test_search_finds_surnames_and_inner_words() -> None:

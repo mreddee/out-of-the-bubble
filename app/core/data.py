@@ -41,13 +41,57 @@ def fold(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
-def normalize(text: str) -> str:
-    """``fold`` plus punctuation to spaces: "alt‐J" -> "alt j", "AC/DC" -> "ac dc".
+# Letters that Unicode does not decompose into "base letter + accent", plus symbols used as
+# letters or words in artist names ("A$AP Rocky", "Mumford & Sons").
+_TRANSLITERATE = str.maketrans(
+    {
+        "ø": "o",
+        "ł": "l",
+        "đ": "d",
+        "ð": "d",
+        "þ": "th",
+        "æ": "ae",
+        "œ": "oe",
+        "ı": "i",
+        "$": "s",
+        "&": " and ",
+    }
+)
 
-    Any non-alphanumeric character counts as a separator, so the Unicode hyphen (U+2010) that
-    MusicBrainz uses in "alt‐J" behaves like the keyboard "-".
+
+def _join_initials(tokens: list[str]) -> list[str]:
+    """Merge runs of single characters: ["r", "e", "m"] -> ["rem"], so "R.E.M." matches "rem"."""
+    out: list[str] = []
+    run: list[str] = []
+    for t in [*tokens, ""]:
+        if len(t) == 1:
+            run.append(t)
+            continue
+        if len(run) > 1:
+            out.append("".join(run))
+        else:
+            out.extend(run)
+        run = []
+        if t:
+            out.append(t)
+    return out
+
+
+def normalize(text: str) -> str:
+    """Search form of a name: "alt‐J" -> "alt j", "MØ" -> "mo", "A$AP Rocky" -> "asap rocky".
+
+    ``fold``, then transliteration (ø -> o, & -> and, $ -> s), then any non-alphanumeric
+    character becomes a separator (the Unicode hyphen in "alt‐J" behaves like "-"), and initials
+    are merged ("C.C.C.P." -> "cccp"). Names made only of symbols ("!!!") return "".
     """
-    return " ".join("".join(c if c.isalnum() else " " for c in fold(text)).split())
+    text = fold(text).translate(_TRANSLITERATE)
+    tokens = "".join(c if c.isalnum() else " " for c in text).split()
+    return " ".join(_join_initials(tokens))
+
+
+def _search_form(text: str) -> str:
+    """``normalize``, falling back to the folded text for names made only of symbols ("!!!")."""
+    return normalize(text) or " ".join(fold(text).split())
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +100,13 @@ class SearchKey:
     compact: str  # normalized name without spaces, "luciodalla", for punctuation-free matching
     artist_id: int
     popularity: float  # log10(1 + listeners)
+
+    @classmethod
+    def of(cls, name: str, artist_id: int, listeners: int) -> SearchKey | None:
+        words = _search_form(name)
+        if not words:
+            return None
+        return cls(f" {words} ", words.replace(" ", ""), artist_id, math.log10(1 + listeners))
 
 
 # Match quality, added to popularity (log10 of listeners), so a strong match can beat an artist
@@ -151,13 +202,9 @@ class ServingData:
                 related.setdefault(a, set()).add(b)
         search_keys = []
         for a, info in artists.items():
-            words = normalize(info.name)
-            if words:
-                search_keys.append(
-                    SearchKey(
-                        f" {words} ", words.replace(" ", ""), a, math.log10(1 + info.listeners)
-                    )
-                )
+            key = SearchKey.of(info.name, a, info.listeners)
+            if key is not None:
+                search_keys.append(key)
         return cls(
             artists=artists,
             offsets=offsets.astype(np.int64),
@@ -213,7 +260,7 @@ class ServingData:
         ranked by match quality (exact name, name start or whole word such as a surname, word
         start, anywhere) plus popularity: see the ``*_BONUS`` constants.
         """
-        q = normalize(query)
+        q = _search_form(query)
         qc = q.replace(" ", "")
         if len(qc) < 2:
             return []
