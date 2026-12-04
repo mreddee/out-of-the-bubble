@@ -72,7 +72,10 @@ p, li { line-height: 1.5; }
 /* ---------------------------------------------------------------- hero: the logo */
 .oob-hero { position: relative; text-align: center; margin: 0.4rem 0 0.4rem;
              container-type: inline-size; }
-.oob-logo { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto;
+/* the logo is wider than the content below it: up to 920 px, centered on the column, never
+   wider than the screen minus a 16 px gutter on each side */
+.oob-logo { display: block; position: relative; left: 50%; transform: translateX(-50%);
+            width: min(920px, calc(100vw - 32px)); max-width: none; height: auto;
             overflow: visible; }
 .stApp .oob-logo text { font-family: "Montserrat", "Arial Black", sans-serif !important;
                         font-weight: 900; }
