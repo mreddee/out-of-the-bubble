@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from html import escape
 from pathlib import Path
 from urllib.parse import quote_plus
 
@@ -21,6 +22,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # `app` importable on the Cloud
 
+from app import theme  # noqa: E402
 from app.core.data import ServingData  # noqa: E402
 from app.core.recommend import TIERS, ArtistInfo, Suggestion, explain, recommend  # noqa: E402
 from app.db import Feedback, new_session_id, save_feedback  # noqa: E402
@@ -38,21 +40,6 @@ TIER_LABELS = {
 }
 FEEDBACK = {"like": "👍 Like", "not_for_me": "👎 Not for me", "already_knew": "🙃 Already knew it"}
 MIN_SEEDS, MAX_SEEDS = 3, 5
-
-CSS = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap');
-html, body, [class*="css"], .stMarkdown, .stButton button { font-family: 'Inter', sans-serif; }
-h1, h2, h3, .oob-title { font-family: 'Space Grotesk', sans-serif !important;
-                          letter-spacing: -0.01em; }
-.oob-accent { color: #F2B04A; }
-.oob-muted { color: #9a9a9a; font-size: 0.9rem; }
-.oob-path { font-size: 0.92rem; margin: 0.2rem 0 0.1rem 0; }
-.oob-path b { color: #F2B04A; font-weight: 600; }
-.oob-chip { display: inline-block; padding: 0.1rem 0.55rem; margin: 0 0.3rem 0.3rem 0;
-            border: 1px solid #F2B04A55; border-radius: 999px; font-size: 0.85rem; }
-</style>
-"""
 
 
 def secret(name: str) -> str | None:
@@ -105,17 +92,25 @@ def init_state() -> None:
 # --------------------------------------------------------------------------- screen 1
 
 
+def add_seed(artist_id: int) -> None:
+    """Button callback: add the artist and clear the search box (allowed only in callbacks)."""
+    if artist_id not in st.session_state.seeds:
+        st.session_state.seeds.append(artist_id)
+    st.session_state.query = ""
+
+
 def screen_questions(data: ServingData) -> None:
+    st.markdown(theme.bubble_title(), unsafe_allow_html=True)
     st.markdown(
-        "<h1 class='oob-title'>Out of the <span class='oob-accent'>Bubble</span></h1>",
+        "<p class='oob-tagline' style='text-align:center'>Lesser-known artists connected to "
+        "what you love, and <b>why</b> each one is suggested. No account needed.</p>",
         unsafe_allow_html=True,
     )
-    st.markdown(
-        "Find lesser-known artists connected to what you love — and see *why* each one is "
-        "suggested. No account needed."
-    )
 
-    st.subheader(f"1. Pick {MIN_SEEDS}–{MAX_SEEDS} artists you love")
+    st.markdown(
+        theme.step_header(1, f"Pick {MIN_SEEDS}–{MAX_SEEDS} artists you love"),
+        unsafe_allow_html=True,
+    )
     seeds: list[int] = st.session_state.seeds
     if seeds:
         cols = st.columns(len(seeds))
@@ -125,37 +120,44 @@ def screen_questions(data: ServingData) -> None:
                 st.rerun()
     if len(seeds) < MAX_SEEDS:
         query = st.text_input(
-            "Search an artist", placeholder="e.g. Bob Dylan, Queen, Lucio Dalla", key="query"
+            "Search an artist",
+            placeholder="Search an artist, e.g. Bob Dylan, Queen, Lucio Dalla",
+            key="query",
+            label_visibility="collapsed",
         )
         for a in data.search(query, limit=6):
             if a.artist_id in seeds:
                 continue
             hint = " · ".join(p for p in (a.top_genre, a.country) if p)
-            if st.button(
-                f"＋ {label(a)}" + (f" — {hint}" if hint else ""), key=f"add{a.artist_id}"
-            ):
-                seeds.append(a.artist_id)
-                st.rerun()
+            st.button(
+                f"＋ {label(a)}" + (f" — {hint}" if hint else ""),
+                key=f"add{a.artist_id}",
+                on_click=add_seed,
+                args=(a.artist_id,),
+            )
 
-    st.subheader("2. How far do you want to go?")
+    st.markdown(theme.step_header(2, "How far do you want to go?"), unsafe_allow_html=True)
     distance = st.radio(
         "Distance",
         list(DISTANCES),
-        format_func=lambda d: f"{DISTANCES[d][0]} — {DISTANCES[d][1]}",
+        format_func=lambda d: DISTANCES[d][0],
+        captions=[DISTANCES[d][1] for d in DISTANCES],
         label_visibility="collapsed",
         key="distance",
     )
-    st.subheader("3. How unknown should they be?")
+    st.markdown(theme.step_header(3, "How unknown should they be?"), unsafe_allow_html=True)
     tier = st.radio(
         "Popularity",
         list(TIERS),
-        format_func=lambda t: f"{TIER_LABELS[t][0]} — {TIER_LABELS[t][1]}",
+        format_func=lambda t: TIER_LABELS[t][0],
+        captions=[TIER_LABELS[t][1] for t in TIERS],
         label_visibility="collapsed",
         key="tier",
     )
 
+    st.write("")
     ready = MIN_SEEDS <= len(seeds) <= MAX_SEEDS
-    if st.button("Show me 8 artists", type="primary", disabled=not ready):
+    if st.button("Show me 8 artists", type="primary", disabled=not ready, key="go"):
         run(data, list(seeds), distance, tier, title="Your 8 artists")
         st.rerun()
     if not ready:
@@ -218,14 +220,13 @@ def screen_results(data: ServingData) -> None:
         st.rerun()
     d_label = DISTANCES[r["distance"]][0]
     t_label = TIER_LABELS[r["tier"]][0]
-    st.markdown(f"<h2 class='oob-title'>{r['title']}</h2>", unsafe_allow_html=True)
-    seeds_html = "".join(
-        f"<span class='oob-chip'>{data.artists[a].name}</span>" for a in r["seeds"]
-    )
     st.markdown(
-        f"{seeds_html}<br><span class='oob-muted'>{d_label} · {t_label}</span>",
+        f"<div class='oob-results-title'>{escape(r['title'])}</div>"
+        f"{theme.chips([data.artists[a].name for a in r['seeds']])}"
+        f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
     )
+    st.write("")
     if not r["items"]:
         st.info(
             "No artist matches these answers. Try another distance or tier, or different seeds."
@@ -236,14 +237,12 @@ def screen_results(data: ServingData) -> None:
         a = data.artists[s.artist_id]
         path, text = explain(s, r["seeds"], data.artists, data.neighbors_of)
         with st.container(border=True):
-            st.markdown(f"### {a.name}")
-            st.markdown(f"<div class='oob-muted'>{meta_line(a)}</div>", unsafe_allow_html=True)
-            chain = " → ".join(
-                f"<b>{data.artists[x].name}</b>" if x == s.artist_id else data.artists[x].name
-                for x in path
+            st.markdown(
+                theme.card_head(position, s.artist_id, a.name, meta_line(a))
+                + theme.bridge_path([data.artists[x].name for x in path])
+                + f"<div class='oob-why'>{escape(text)}</div>",
+                unsafe_allow_html=True,
             )
-            st.markdown(f"<div class='oob-path'>{chain}</div>", unsafe_allow_html=True)
-            st.caption(text)
             link_cols = st.columns(4)
             for col, (name, url) in zip(link_cols, listen_links(a).items(), strict=True):
                 col.link_button(name, url, use_container_width=True)
@@ -264,17 +263,17 @@ def screen_results(data: ServingData) -> None:
                 run(data, [s.artist_id], r["distance"], r["tier"], title=f"More like {a.name}")
                 st.rerun()
 
-    st.divider()
-    st.caption(
-        "Listening data: ListenBrainz (CC0). Artist data: MusicBrainz (CC0); genres from "
-        "MusicBrainz tags (CC BY-NC-SA 3.0). We store only anonymous feedback tied to a random "
-        "session id — no account, no IP address."
+    st.markdown(
+        "<div class='oob-footer'>Listening data: ListenBrainz (CC0). Artist data: MusicBrainz "
+        "(CC0); genres from MusicBrainz tags (CC BY-NC-SA 3.0). We store only anonymous "
+        "feedback tied to a random session id — no account, no IP address.</div>",
+        unsafe_allow_html=True,
     )
 
 
 def main() -> None:
     st.set_page_config(page_title="Out of the Bubble", page_icon="🫧", layout="centered")
-    st.markdown(CSS, unsafe_allow_html=True)
+    st.markdown(theme.CSS, unsafe_allow_html=True)
     init_state()
     data = load_data()
     if st.session_state.results is None:

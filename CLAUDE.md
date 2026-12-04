@@ -241,4 +241,6 @@ Databricks Jobs + GitHub Actions ogni 2 settimane.
 
 ## Design
 
-Esiste un mockup delle 3 schermate su mobile: tema scuro, un solo accento ambra (`#F2B04A`), titoli in Space Grotesk, testo in Inter. In Streamlit riproducilo in modo semplificato: la priorità è chiarezza e velocità, non la fedeltà al pixel.
+Stile (deciso il 04/12/2026): un misto tra le grafiche dei riepiloghi annuali di ascolto (gradienti accesi, titoli molto pesanti, classifiche numerate "01, 02…") e un player musicale moderno (schede in vetro smerigliato, angoli molto arrotondati, font di sistema SF dove c'è, Inter altrove). Tema scuro `#0A0A0F` con macchie di colore sfumate; gradiente principale rosa `#FF2D55` → viola `#BF5AF2` → `#7B5CFF`; accento `#FF2D55`. Nel titolo, "Bubble" è scritto con bolle di sapone (una lettera per bolla, animazione disattivata con `prefers-reduced-motion`). Gli artisti hanno una "copertina" in gradiente con le iniziali, sempre uguale per lo stesso `artist_id`. Niente loghi o asset di marchi reali.
+
+CSS e frammenti HTML sono in `app/theme.py` (funzioni pure, testate in `tests/test_theme.py`); ogni nome di artista passa da `html.escape`. I selettori CSS dipendono dal DOM di Streamlit 1.67 (`stRadioGroup`, `stRadioOption`, classi `st-key-<key>`): se si aggiorna Streamlit, ricontrollare con gli screenshot. Su mobile (≤ 640 px) le colonne restano due per riga invece di impilarsi.
