@@ -67,7 +67,38 @@ p, li { line-height: 1.5; }
 /* ---------------------------------------------------------------- hero */
 /* Recap-style title on the page itself: black heavy condensed italic capitals, slightly
    out of focus, inside a soft lilac-to-violet halo. */
-.oob-hero { text-align: center; margin: 0.6rem 0 1.4rem; padding: 0.4rem 0; }
+.oob-hero { position: relative; isolation: isolate; text-align: center;
+             margin: 0.6rem 0 1.4rem; padding: 1.2rem 0; }
+/* soft round color blobs behind the title, like out-of-focus bubbles; the group fades out
+   towards its edges so there is no visible box */
+.oob-blobs { position: absolute; inset: -12% -6%; z-index: -1; pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 52% 56% at 50% 50%, #000 38%, transparent 100%);
+          mask-image: radial-gradient(ellipse 52% 56% at 50% 50%, #000 38%, transparent 100%); }
+.oob-blobs span { position: absolute; aspect-ratio: 1; border-radius: 50%; opacity: 0.9;
+  filter: blur(5px); animation: oob-drift 14s ease-in-out infinite alternate;
+  background: radial-gradient(circle at 36% 32%, #ffffffaa 0, var(--c) 38%, var(--c) 58%,
+    transparent 70%); }
+@keyframes oob-drift {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(4%, -6%) scale(1.06); }
+  100% { transform: translate(-3%, 4%) scale(0.97); }
+}
+.oob-blobs span:nth-child(1) { left: 8%; top: 10%; width: 30%; --c: #9DD27A;
+  animation-delay: 0s; }
+.oob-blobs span:nth-child(2) { left: 30%; top: 40%; width: 26%; --c: #6E8BFF;
+  animation-delay: -3s; }
+.oob-blobs span:nth-child(3) { left: 52%; top: -6%; width: 30%; --c: #FFC27A;
+  animation-delay: -6s; }
+.oob-blobs span:nth-child(4) { left: 70%; top: 34%; width: 28%; --c: #5A3FD6;
+  animation-delay: -2s; }
+.oob-blobs span:nth-child(5) { left: 84%; top: -2%; width: 20%; --c: #9DD27A;
+  animation-delay: -5s; }
+.oob-blobs span:nth-child(6) { left: 20%; top: -14%; width: 18%; --c: #E8F5C8;
+  animation-delay: -7s; }
+.oob-blobs span:nth-child(7) { left: 58%; top: 52%; width: 20%; --c: #4C5FE8;
+  animation-delay: -4s; }
+.oob-blobs span:nth-child(8) { left: -2%; top: 52%; width: 22%; --c: #FFB870;
+  animation-delay: -1s; }
 .oob-title-line {
   display: flex; align-items: center; justify-content: center;
   font-family: "Barlow Condensed", "Arial Narrow", sans-serif !important;
@@ -96,7 +127,7 @@ p, li { line-height: 1.5; }
   100% { transform: scale(1.18); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .oob-pop .drops { animation: none; }
+  .oob-pop .drops, .oob-blobs span { animation: none; }
 }
 .oob-tagline { color: var(--oob-muted); font-size: 1.05rem; text-align: center;
                margin: 1.2rem 0 0; }
@@ -266,6 +297,7 @@ def bubble_title(rest: str = "ut of the", word: str = "Bubble") -> str:
     return (
         f"<div class='oob-hero' role='heading' aria-level='1' "
         f"aria-label='O{escape(rest)} {escape(word)}'>"
+        "<div class='oob-blobs' aria-hidden='true'>" + "<span></span>" * 8 + "</div>"
         f"<div class='oob-title-line oob-title-small' aria-hidden='true'>{popping_o()}"
         f"<span>{escape(rest)}</span></div>"
         f"<div class='oob-title-line oob-title-big' aria-hidden='true'>{escape(word)}</div>"
