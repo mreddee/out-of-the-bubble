@@ -70,25 +70,23 @@ CSS = """
 p, li { line-height: 1.5; }
 
 /* ---------------------------------------------------------------- hero: the logo */
-.oob-hero { position: relative; text-align: center; margin: -0.6rem 0 0.4rem;
+.oob-hero { position: relative; text-align: center; margin: 0.4rem 0 0.4rem;
              container-type: inline-size; }
 .oob-logo { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto;
             overflow: visible; }
 .stApp .oob-logo text { font-family: "Montserrat", "Arial Black", sans-serif !important;
                         font-weight: 900; }
-/* the tagline crosses the bubble on one line, right under the words, in the logo's colors;
-   on phones one line would need ~7 px text, so it wraps below the logo instead */
+/* the tagline sits under the logo on one line, in the logo's colors, sized on the logo's
+   width; on phones one line would need ~7 px text, so there it wraps */
 .stApp .oob-hero p.oob-tagline {
-               position: absolute; left: 50%; top: 63%; margin: 0; white-space: nowrap;
-               transform: translateX(-50%); text-align: center; line-height: 1.3;
-               color: var(--oob-cyan); font-weight: 600;
-               /* Streamlit sizes markdown paragraphs too: hence the specific selector */
-               font-size: 0.8rem; font-size: 1.8cqi !important;  /* ~90% of the logo */
-               text-shadow: 0 0 6px rgba(11, 11, 16, 0.9), 0 0 14px rgba(54, 233, 255, 0.25); }
+  margin: 0.2rem 0 0; white-space: nowrap; text-align: center; line-height: 1.3;
+  color: var(--oob-cyan); font-weight: 600;
+  /* Streamlit sizes markdown paragraphs too: hence the specific selector */
+  font-size: 0.8rem; font-size: 1.8cqi !important;  /* ~90% of the logo */
+}
 .stApp .oob-hero p.oob-tagline b { color: var(--oob-pink); }
 @media (max-width: 640px) {
-  .stApp .oob-hero p.oob-tagline { position: static; transform: none; white-space: normal;
-                                   margin: 0.4rem 0 0; font-size: 0.98rem !important; }
+  .stApp .oob-hero p.oob-tagline { white-space: normal; font-size: 0.98rem !important; }
 }
 
 /* ---------------------------------------------------------------- steps */
@@ -248,52 +246,43 @@ p, li { line-height: 1.5; }
 
 
 def logo() -> str:
-    """The logo as inline SVG: a soap bubble (colored rim fading to a dark center, teal glow,
-    white highlights) behind "Out of the bubble" in heavy geometric capitals. Outside the
-    bubble the letters are cyan with a pink outline; inside it only the outline remains, as if
-    the bubble were made of glass. ``textLength`` keeps the layout identical if the web font
-    has not loaded yet."""
-    cx, cy, r = 784, 368, 272
-    text = (
-        "<text x='190' y='410' textLength='1192' lengthAdjust='spacingAndGlyphs' "
-        "font-size='122' stroke='#F05BE8' stroke-width='3' paint-order='stroke' {fill}>"
-        "Out of the bubble</text>"
+    """The logo as inline SVG, on one line: a soap bubble is the "O" (colored rim fading to a
+    dark center, teal glow, white highlights), then "ut of the" in solid cyan and "bubble" as
+    a pink outline, in heavy wide geometric letters (Montserrat Black stretched with
+    ``textLength``, which also keeps the layout identical before the web font loads)."""
+    cx, cy, r = 344, 163, 85
+    words = (
+        "<text x='438' y='198' textLength='474' lengthAdjust='spacingAndGlyphs' "
+        "font-size='100' fill='#36E9FF'>ut of the</text>"
+        "<text x='926' y='198' textLength='380' lengthAdjust='spacingAndGlyphs' "
+        "font-size='100' fill='none' stroke='#F05BE8' stroke-width='2.6'>bubble</text>"
     )
     return (
-        "<svg class='oob-logo' viewBox='150 78 1270 590' aria-hidden='true' focusable='false'>"
+        "<svg class='oob-logo' viewBox='225 55 1105 220' aria-hidden='true' focusable='false'>"
         "<defs>"
         "<linearGradient id='oob-rim' x1='0.1' y1='0.1' x2='0.55' y2='1'>"
         "<stop offset='0%' stop-color='#B20FB6'/><stop offset='45%' stop-color='#5B2FD8'/>"
         "<stop offset='70%' stop-color='#3B47D6'/><stop offset='100%' stop-color='#13A7A3'/>"
         "</linearGradient>"
-        "<radialGradient id='oob-core' cx='50%' cy='52%' r='50%'>"
+        "<radialGradient id='oob-core' cx='50%' cy='50%' r='50%'>"
         "<stop offset='0%' stop-color='#12121C' stop-opacity='0.97'/>"
-        "<stop offset='62%' stop-color='#14101E' stop-opacity='0.9'/>"
+        "<stop offset='66%' stop-color='#14101E' stop-opacity='0.88'/>"
         "<stop offset='100%' stop-color='#14101E' stop-opacity='0'/></radialGradient>"
-        "<filter id='oob-blur-l' x='-50%' y='-50%' width='200%' height='200%'>"
-        "<feGaussianBlur stdDeviation='34'/></filter>"
-        "<filter id='oob-blur-s' x='-50%' y='-50%' width='200%' height='200%'>"
-        "<feGaussianBlur stdDeviation='9'/></filter>"
-        f"<clipPath id='oob-inside'><circle cx='{cx}' cy='{cy}' r='{r}'/></clipPath>"
-        "<mask id='oob-outside' maskUnits='userSpaceOnUse' x='0' y='0' width='1568' height='736'>"
-        f"<rect x='0' y='0' width='1568' height='736' fill='#fff'/>"
-        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='#000'/></mask></defs>"
-        # teal glow around the bubble
-        f"<circle cx='{cx}' cy='{cy}' r='{r + 14}' fill='#13A7A3' opacity='0.30' "
+        "<filter id='oob-blur-l' x='-60%' y='-60%' width='220%' height='220%'>"
+        "<feGaussianBlur stdDeviation='16'/></filter>"
+        "<filter id='oob-blur-s' x='-80%' y='-80%' width='260%' height='260%'>"
+        "<feGaussianBlur stdDeviation='3'/></filter></defs>"
+        # the bubble, i.e. the O: teal glow, colored rim fading to a dark center, thin edge
+        f"<circle cx='{cx}' cy='{cy}' r='{r + 6}' fill='#13A7A3' opacity='0.35' "
         "filter='url(#oob-blur-l)'/>"
-        # the film: colored rim fading to a dark center, thin bright edge
         f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='url(#oob-rim)'/>"
         f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='url(#oob-core)'/>"
         f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='none' stroke='#ffffff' "
-        "stroke-opacity='0.25' stroke-width='2'/>"
-        # highlights
-        "<circle cx='680' cy='243' r='34' fill='#fff' opacity='0.95' filter='url(#oob-blur-s)'/>"
-        "<circle cx='757' cy='216' r='11' fill='#fff' opacity='0.55' filter='url(#oob-blur-s)'/>"
-        "<circle cx='900' cy='575' r='22' fill='#fff' opacity='0.35' filter='url(#oob-blur-s)'/>"
-        # the words: solid outside the bubble, outline only inside it
-        "<g mask='url(#oob-outside)'>" + text.format(fill="fill='#36E9FF'") + "</g>"
-        "<g clip-path='url(#oob-inside)'>" + text.format(fill="fill='none'") + "</g>"
-        "</svg>"
+        "stroke-opacity='0.25' stroke-width='1.2'/>"
+        "<circle cx='313' cy='125' r='11' fill='#fff' opacity='0.95' filter='url(#oob-blur-s)'/>"
+        "<circle cx='336' cy='117' r='3.5' fill='#fff' opacity='0.6'/>"
+        "<circle cx='381' cy='204' r='7' fill='#fff' opacity='0.4' filter='url(#oob-blur-s)'/>"
+        f"{words}</svg>"
     )
 
 
@@ -304,8 +293,7 @@ TAGLINE = (
 
 
 def bubble_title() -> str:
-    """Hero: the logo (announced to screen readers as a heading) with the tagline inside the
-    bubble."""
+    """Hero: the logo (announced to screen readers as a heading) and the tagline under it."""
     return (
         "<div class='oob-hero'><div role='heading' aria-level='1' "
         f"aria-label='Out of the bubble'>{logo()}</div>"

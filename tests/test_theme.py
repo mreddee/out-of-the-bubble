@@ -22,8 +22,8 @@ def test_logo_is_an_accessible_heading_with_solid_and_outlined_words() -> None:
     html = bubble_title()
     assert "role='heading'" in html and "aria-label='Out of the bubble'" in html
     assert "class='oob-tagline'" in html
-    assert html.count(">Out of the bubble</text>") == 2  # solid outside, outline inside
-    assert "mask='url(#oob-outside)'" in html and "clip-path='url(#oob-inside)'" in html
+    assert "fill='#36E9FF'>ut of the</text>" in html  # solid cyan
+    assert "stroke='#F05BE8' stroke-width='2.6'>bubble</text>" in html  # pink outline
 
 
 def test_initials() -> None:
