@@ -70,20 +70,25 @@ CSS = """
 p, li { line-height: 1.5; }
 
 /* ---------------------------------------------------------------- hero: the logo */
-.oob-hero { position: relative; text-align: center; margin: -0.6rem 0 0.4rem; }
+.oob-hero { position: relative; text-align: center; margin: -0.6rem 0 0.4rem;
+             container-type: inline-size; }
 .oob-logo { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto;
             overflow: visible; }
 .stApp .oob-logo text { font-family: "Montserrat", "Arial Black", sans-serif !important;
                         font-weight: 900; }
-/* the tagline sits inside the lower half of the bubble, under the words; on phones the bubble
-   is too small for it, so it goes back below the logo */
-.oob-tagline { position: absolute; left: 50%; top: 66%; width: 35%; margin: 0;
-               transform: translateX(-50%); text-align: center; line-height: 1.35;
-               color: #D4D2E6; font-size: clamp(0.72rem, 1.5vw, 0.9rem); }
-.oob-tagline b { color: var(--oob-cyan); }
+/* the tagline crosses the bubble on one line, right under the words, in the logo's colors;
+   on phones one line would need ~7 px text, so it wraps below the logo instead */
+.stApp .oob-hero p.oob-tagline {
+               position: absolute; left: 50%; top: 63%; margin: 0; white-space: nowrap;
+               transform: translateX(-50%); text-align: center; line-height: 1.3;
+               color: var(--oob-cyan); font-weight: 600;
+               /* Streamlit sizes markdown paragraphs too: hence the specific selector */
+               font-size: 0.8rem; font-size: 1.8cqi !important;  /* ~90% of the logo */
+               text-shadow: 0 0 6px rgba(11, 11, 16, 0.9), 0 0 14px rgba(54, 233, 255, 0.25); }
+.stApp .oob-hero p.oob-tagline b { color: var(--oob-pink); }
 @media (max-width: 640px) {
-  .oob-tagline { position: static; transform: none; width: auto; margin: 0.4rem 0 0;
-                 font-size: 1rem; color: var(--oob-muted); }
+  .stApp .oob-hero p.oob-tagline { position: static; transform: none; white-space: normal;
+                                   margin: 0.4rem 0 0; font-size: 0.98rem !important; }
 }
 
 /* ---------------------------------------------------------------- steps */
@@ -284,7 +289,7 @@ def logo() -> str:
         # highlights
         "<circle cx='680' cy='243' r='34' fill='#fff' opacity='0.95' filter='url(#oob-blur-s)'/>"
         "<circle cx='757' cy='216' r='11' fill='#fff' opacity='0.55' filter='url(#oob-blur-s)'/>"
-        "<circle cx='1005' cy='438' r='20' fill='#fff' opacity='0.35' filter='url(#oob-blur-s)'/>"
+        "<circle cx='900' cy='575' r='22' fill='#fff' opacity='0.35' filter='url(#oob-blur-s)'/>"
         # the words: solid outside the bubble, outline only inside it
         "<g mask='url(#oob-outside)'>" + text.format(fill="fill='#36E9FF'") + "</g>"
         "<g clip-path='url(#oob-inside)'>" + text.format(fill="fill='none'") + "</g>"
