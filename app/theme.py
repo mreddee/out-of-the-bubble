@@ -115,7 +115,9 @@ p, li { line-height: 1.5; }
 /* the O of "Out": a black bubble, same outline and glow, caught while popping */
 .oob-pop { height: 0.78em; width: 0.62em; overflow: visible; margin-right: 0.03em;
            transform: skewX(-9deg); flex: 0 0 auto;
-           filter: drop-shadow(0 0 6px rgba(170, 150, 255, 0.55)); }
+           filter: drop-shadow(0 0 2px #E4E8FF) drop-shadow(0 0 5px rgba(200, 190, 255, 0.9))
+                   drop-shadow(0 0 12px rgba(140, 110, 255, 0.85))
+                   drop-shadow(0 0 26px rgba(90, 110, 255, 0.55)); }
 .oob-pop .ring { transform-box: view-box; transform-origin: 40px 52px;
                  animation: oob-burst-ring 2.8s ease-in-out infinite; }
 .oob-pop .drops { transform-box: view-box; transform-origin: 40px 52px;
@@ -280,9 +282,10 @@ p, li { line-height: 1.5; }
 
 
 def popping_o() -> str:
-    """The O of "Out": a real soap bubble caught while popping. A clear film with iridescent
-    colors gathering towards the rim and a white highlight; the rim tears into thin arcs
-    drifting outwards while droplets fly off in every direction (360 degrees)."""
+    """The O of "Out": a dark soap bubble caught while popping, in the same black and halo as
+    the letters. A near-black film with a faint iridescent sheen inside the rim and a soft
+    highlight; the rim tears into arcs drifting outwards while droplets fly off in every
+    direction (360 degrees)."""
     arcs = "".join(
         f"<path d='M {x1} {y1} A 30 40 0 0 1 {x2} {y2}' transform='translate({dx} {dy})'/>"
         for x1, y1, x2, y2, dx, dy in (
@@ -316,25 +319,27 @@ def popping_o() -> str:
     return (
         "<svg class='oob-pop' viewBox='0 0 80 100' aria-hidden='true' focusable='false'><defs>"
         "<radialGradient id='oob-o-film' cx='50%' cy='50%' r='50%'>"
-        "<stop offset='0%' stop-color='#ffffff' stop-opacity='0.02'/>"
-        "<stop offset='58%' stop-color='#BF5AF2' stop-opacity='0.10'/>"
-        "<stop offset='78%' stop-color='#FF6FA8' stop-opacity='0.30'/>"
-        "<stop offset='90%' stop-color='#64D2FF' stop-opacity='0.50'/>"
-        "<stop offset='100%' stop-color='#ffffff' stop-opacity='0.75'/></radialGradient>"
+        "<stop offset='0%' stop-color='#0B0B10' stop-opacity='0.78'/>"
+        "<stop offset='70%' stop-color='#0B0B10' stop-opacity='0.92'/>"
+        "<stop offset='88%' stop-color='#2A1A4A' stop-opacity='1'/>"
+        "<stop offset='100%' stop-color='#0B0B10' stop-opacity='1'/></radialGradient>"
         "<linearGradient id='oob-o-rim' x1='0' y1='0' x2='1' y2='1'>"
-        "<stop offset='0%' stop-color='#FF9FD0'/><stop offset='25%' stop-color='#FFD27A'/>"
-        "<stop offset='50%' stop-color='#9DF5C0'/><stop offset='75%' stop-color='#7FD8FF'/>"
-        "<stop offset='100%' stop-color='#C9A6FF'/></linearGradient></defs>"
+        "<stop offset='0%' stop-color='#FF2D55'/><stop offset='50%' stop-color='#BF5AF2'/>"
+        "<stop offset='100%' stop-color='#7B5CFF'/></linearGradient></defs>"
         "<g class='ring'>"
-        "<ellipse cx='40' cy='52' rx='30' ry='40' fill='url(#oob-o-film)' opacity='0.9'/>"
+        "<ellipse cx='40' cy='52' rx='30' ry='40' fill='url(#oob-o-film)'/>"
+        # a faint iridescent sheen just inside the rim
+        "<ellipse cx='40' cy='52' rx='25' ry='35' fill='none' stroke='url(#oob-o-rim)' "
+        "stroke-width='1.6' opacity='0.45'/>"
         # torn rim: thin iridescent arcs drifting outwards
-        f"<g fill='none' stroke='url(#oob-o-rim)' stroke-width='3.2' stroke-linecap='round'>"
+        f"<g fill='none' stroke='#0B0B10' stroke-width='6' stroke-linecap='round'>"
         f"{arcs}</g>"
         # highlight of the light source on the film
-        "<ellipse cx='28' cy='30' rx='8' ry='4.5' fill='#fff' opacity='0.85' "
-        "transform='rotate(-40 28 30)'/><circle cx='22' cy='42' r='2' fill='#fff' opacity='0.7'/>"
+        "<ellipse cx='28' cy='30' rx='7' ry='3.8' fill='#fff' opacity='0.6' "
+        "transform='rotate(-40 28 30)'/>"
+        "<circle cx='22' cy='41' r='1.6' fill='#fff' opacity='0.45'/>"
         "</g>"
-        f"<g class='drops' fill='#EAF2FF' opacity='0.95'>{drops}</g></svg>"
+        f"<g class='drops' fill='#0B0B10'>{drops}</g></svg>"
     )
 
 
