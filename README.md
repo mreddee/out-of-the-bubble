@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.png" alt="Out of the bubble — logo: a soap bubble behind the words" width="680">
+</p>
+
 # Out of the Bubble
 
 > Step outside your listening bubble — on purpose, with a map.
@@ -203,12 +207,14 @@ Fort Minor, Mike Shinoda's solo project, is still Linkin Park's 86th neighbour.
 ## Repository
 
 ```
-app/            Streamlit UI; core/ (recommend, bridges, data access — pure, tested); db/ (Neon)
+app/            Streamlit UI and theme.py (logo as SVG, CSS); core/ (recommend, bridges, data
+                access — pure, tested); db/ (Neon)
 jobs/           extraction, uploads, publishing, BigQuery loading, Databricks job runner
 pipelines/      PySpark jobs: bronze, split & evaluation, NPMI / ALS neighbours, serving export
 dbt/            silver / gold models and data tests
 exploration/    SQL queries, EDA and model-comparison notebooks
-tests/          pytest (53 tests)
+tests/          pytest (67 tests)
+docs/           README images (logo rendered from theme.logo())
 ```
 
 ## Development
