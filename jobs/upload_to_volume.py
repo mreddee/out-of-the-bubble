@@ -7,6 +7,7 @@ so bronze can be rebuilt from any uploaded snapshot::
                                                     user_activity.parquet
                                                     artist_metadata.parquet
                                                     artist_relations.parquet
+                                                    artist_aliases.parquet
 
 Creates the schema and the Volume if needed and skips files already uploaded with the same size.
 Credentials come from ``DATABRICKS_HOST`` / ``DATABRICKS_TOKEN`` (see ``.env.example``).
@@ -36,6 +37,7 @@ def local_files(snapshot: str, data_dir: Path = Path("data")) -> dict[str, Path]
         "user_activity": data_dir / "listens" / f"user_activity_{snapshot}.parquet",
         "artist_metadata": data_dir / "meta" / "artist_metadata.parquet",
         "artist_relations": data_dir / "meta" / "artist_relations.parquet",
+        "artist_aliases": data_dir / "meta" / "artist_aliases.parquet",
     }
 
 

@@ -12,7 +12,12 @@ import pyarrow.parquet as pq
 import pytest
 
 from jobs.build_eda_tables import bigquery_logical_bytes, build
-from jobs.extract_artist_metadata import artist_record, artist_relations, extract
+from jobs.extract_artist_metadata import (
+    artist_aliases,
+    artist_record,
+    artist_relations,
+    extract,
+)
 from jobs.load_bigquery import plan
 
 A = "b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d"
@@ -45,6 +50,7 @@ DOC = {
         },
         {"target-type": "url", "type": "wikidata", "url": {"resource": "x"}},
     ],
+    "aliases": [{"name": "Beatles", "type": "Search hint", "locale": None, "ended": False}],
 }
 
 
@@ -83,7 +89,9 @@ def test_extract_streams_tar_xz(tmp_path: Path) -> None:
             tar.addfile(info, io.BytesIO(data))
     out = tmp_path / "meta" / "artist_metadata.parquet"
     rel_out = tmp_path / "meta" / "artist_relations.parquet"
-    assert extract(dump, out, rel_out) == 2
+    alias_out = tmp_path / "meta" / "artist_aliases.parquet"
+    assert extract(dump, out, rel_out, alias_out) == 2
+    assert pq.read_table(alias_out).column("alias").to_pylist() == ["Beatles"]
     table = pq.read_table(out)
     assert table.column("artist_mbid").to_pylist() == [A, B]
     assert not out.with_suffix(".parquet.tmp").exists()
@@ -96,6 +104,29 @@ def test_extract_streams_tar_xz(tmp_path: Path) -> None:
             "ended": True,
         }
     ]
+
+
+def test_artist_aliases_drops_empty_and_duplicate_names() -> None:
+    doc = {
+        "id": A,
+        "name": "BTS",
+        "aliases": [
+            {"name": "방탄소년단", "type": "Artist name", "locale": "ko", "ended": False},
+            {"name": "BTS", "type": "Search hint"},  # same as the main name
+            {"name": " "},
+            {"name": "방탄소년단", "locale": "ja"},  # duplicate
+        ],
+    }
+    assert artist_aliases(doc) == [
+        {
+            "artist_mbid": A,
+            "alias": "방탄소년단",
+            "alias_type": "Artist name",
+            "locale": "ko",
+            "ended": False,
+        }
+    ]
+    assert artist_aliases({"id": A, "name": "X"}) == []
 
 
 def test_artist_relations_keeps_only_artist_targets() -> None:

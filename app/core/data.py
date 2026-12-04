@@ -10,6 +10,7 @@ Files come from the public Hugging Face dataset (``HF_DATASET_REPO``) or from a 
 from __future__ import annotations
 
 import heapq
+import itertools
 import logging
 import math
 import sys
@@ -21,7 +22,8 @@ from pathlib import Path
 
 from app.core.recommend import ArtistInfo
 
-TABLES = ("artist_index", "artist_popularity", "artist_neighbors", "artist_relations")
+TABLES = ("artist_index", "artist_popularity", "artist_neighbors")
+OPTIONAL_TABLES = ("artist_relations", "artist_aliases")  # missing in older snapshots
 log = logging.getLogger("out_of_the_bubble.data")
 _started = time.monotonic()
 
@@ -99,14 +101,15 @@ class SearchKey:
     words: str  # normalized name padded with spaces, " lucio dalla ", for whole-word checks
     compact: str  # normalized name without spaces, "luciodalla", for punctuation-free matching
     artist_id: int
-    popularity: float  # log10(1 + listeners)
+    popularity: float  # log10(1 + listeners), minus ALIAS_PENALTY for aliases
 
     @classmethod
-    def of(cls, name: str, artist_id: int, listeners: int) -> SearchKey | None:
+    def of(cls, name: str, artist_id: int, listeners: int, alias: bool = False) -> SearchKey | None:
         words = _search_form(name)
         if not words:
             return None
-        return cls(f" {words} ", words.replace(" ", ""), artist_id, math.log10(1 + listeners))
+        popularity = math.log10(1 + listeners) - (ALIAS_PENALTY if alias else 0.0)
+        return cls(f" {words} ", words.replace(" ", ""), artist_id, popularity)
 
 
 # Match quality, added to popularity (log10 of listeners), so a strong match can beat an artist
@@ -115,6 +118,10 @@ class SearchKey:
 EXACT_BONUS = 10.0  # always first
 WORD_BONUS = 1.0  # the name starts with the query, or the query is a whole word ("dalla")
 WORD_PREFIX_BONUS = 0.5  # a word in the name starts with the query ("dall")
+# An alias match counts as an artist with 100x fewer listeners, so aliases fill gaps but never
+# push out real names: "queen" stays Queen, Queens of the Stone Age... not Lana Del Rey ("Queen
+# of Coney Island"); an exact alias ("방탄소년단" -> BTS) still comes first thanks to EXACT_BONUS.
+ALIAS_PENALTY = 2.0
 
 
 @dataclass
@@ -201,10 +208,21 @@ class ServingData:
             ):
                 related.setdefault(a, set()).add(b)
         search_keys = []
-        for a, info in artists.items():
-            key = SearchKey.of(info.name, a, info.listeners)
-            if key is not None:
+        seen: set[tuple[str, int]] = set()  # (compact form, artist): one key per distinct form
+        names = ((a, info.name, False) for a, info in artists.items())
+        aliases_file = folder / "artist_aliases.parquet"
+        if aliases_file.exists():  # other names: "방탄소년단" for BTS, "Saint Vincent"...
+            al = pq.read_table(aliases_file, columns=["artist_id", "alias"])
+            pairs = zip(
+                al.column("artist_id").to_pylist(), al.column("alias").to_pylist(), strict=True
+            )
+            names = itertools.chain(names, ((a, n, True) for a, n in pairs if a in artists))
+        for a, name, is_alias in names:
+            key = SearchKey.of(name, a, artists[a].listeners, alias=is_alias)
+            if key is not None and (key.compact, a) not in seen:
+                seen.add((key.compact, a))
                 search_keys.append(key)
+        del seen
         return cls(
             artists=artists,
             offsets=offsets.astype(np.int64),
@@ -218,13 +236,22 @@ class ServingData:
     @classmethod
     def from_hub(cls, repo_id: str, revision: str = "main") -> ServingData:
         from huggingface_hub import HfApi, hf_hub_download
+        from huggingface_hub.errors import EntryNotFoundError
 
         # Pin one commit so the three files always belong to the same snapshot.
         sha = HfApi().dataset_info(repo_id, revision=revision).sha or revision
         log.info("dataset %s at %s", repo_id, sha[:8])
         folder = None
-        for table in TABLES:
-            path = hf_hub_download(repo_id, f"{table}.parquet", repo_type="dataset", revision=sha)
+        for table in TABLES + OPTIONAL_TABLES:
+            try:
+                path = hf_hub_download(
+                    repo_id, f"{table}.parquet", repo_type="dataset", revision=sha
+                )
+            except EntryNotFoundError:
+                if table in OPTIONAL_TABLES:
+                    log.info("no %s in this snapshot", table)
+                    continue
+                raise
             folder = Path(path).parent
             log.info("downloaded %s (%.1f MB) %s", table, Path(path).stat().st_size / 1e6, _usage())
         data = cls.from_folder(folder, snapshot=f"hf:{sha[:8]}")
@@ -258,14 +285,15 @@ class ServingData:
         "Radiohead". Typing without spaces works on the whole name only ("altj", "acdc"), never
         across words ("daniele" does not match "Daniel Everidge"). Results are
         ranked by match quality (exact name, name start or whole word such as a surname, word
-        start, anywhere) plus popularity: see the ``*_BONUS`` constants.
+        start, anywhere) plus popularity: see the ``*_BONUS`` constants. MusicBrainz aliases
+        count like names ("방탄소년단" finds BTS); each artist appears once, with its best match.
         """
         q = _search_form(query)
         qc = q.replace(" ", "")
         if len(qc) < 2:
             return []
         whole, start = f" {q} ", f" {q}"
-        scored = []
+        best: dict[int, float] = {}  # artist -> best score over its name and aliases
         for k in self.search_keys:
             if qc not in k.compact:
                 continue
@@ -280,6 +308,8 @@ class ServingData:
                     bonus = 0.0
             else:  # spans a word boundary: "daniele" in "Daniel Everidge"
                 continue
-            scored.append((bonus + k.popularity, -k.artist_id))
-        best = heapq.nlargest(limit, scored)
-        return [self.artists[-neg_id] for _, neg_id in best]
+            score = bonus + k.popularity
+            if score > best.get(k.artist_id, -1.0):
+                best[k.artist_id] = score
+        top = heapq.nlargest(limit, ((score, -a) for a, score in best.items()))
+        return [self.artists[-neg_id] for _, neg_id in top]

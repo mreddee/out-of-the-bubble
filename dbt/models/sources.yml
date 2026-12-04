@@ -14,3 +14,5 @@ sources:
         description: MusicBrainz artist metadata (JSON dump, CC0).
       - name: artist_relations
         description: MusicBrainz artist-artist relationships (core data, CC0).
+      - name: artist_aliases
+        description: Other names of each MusicBrainz artist (core data, CC0).

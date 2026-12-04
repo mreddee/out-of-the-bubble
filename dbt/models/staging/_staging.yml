@@ -34,3 +34,11 @@ models:
         data_tests: [not_null]
       - name: relation_type
         data_tests: [not_null]
+
+  - name: stg_artist_aliases
+    description: Other names of each MusicBrainz artist (aliases, legal names, search hints).
+    columns:
+      - name: artist_mbid
+        data_tests: [not_null]
+      - name: alias
+        data_tests: [not_null]

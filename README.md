@@ -23,7 +23,9 @@ streaming service.
 
 ## What it does
 
-1. **No account, 30 seconds** — pick 3–5 artists you love.
+1. **No account, 30 seconds** — pick 3–5 artists you love. Search forgives punctuation, accents
+   and spelling variants and knows MusicBrainz aliases: `alt j` finds alt‐J, `dalla` finds Lucio
+   Dalla, `방탄소년단` finds BTS.
 2. **How far to go** — `near` (same sound world), `sideways` (neighbouring genres) or `far`
    (surprise me, with a thread).
 3. **How unknown** — `less known` (200–999 listeners), `niche` (50–199) or `hidden gems` (20–49).
@@ -57,7 +59,8 @@ listeners also love Joey LaBeija."*
 6. **Model** — NPMI co-listening vs implicit ALS, chosen with a temporal backtest: NPMI wins.
    Result: the **100 nearest neighbours** of each of 158 k artists.
 7. **Export** — only **artist-level** tables leave Databricks, published as a public Hugging Face
-   dataset (~78 MB). A script refuses any user-level column.
+   dataset (~80 MB, including 118 k MusicBrainz aliases for search). A script refuses any
+   user-level column.
 8. **App (Streamlit)** — loads the neighbours in memory, follows them from your artists, filters
    by tier, diversifies and explains. It never talks to Databricks.
 9. **Feedback (Neon)** — every 👍 / 👎 / 🙃 is stored with a random session id, nothing personal.

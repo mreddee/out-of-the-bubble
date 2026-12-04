@@ -10,7 +10,13 @@ from __future__ import annotations
 
 import argparse
 
-TABLES = ("user_artist_listens", "user_activity", "artist_metadata", "artist_relations")
+TABLES = (
+    "user_artist_listens",
+    "user_activity",
+    "artist_metadata",
+    "artist_relations",
+    "artist_aliases",
+)
 
 
 def main() -> None:
@@ -22,11 +28,14 @@ def main() -> None:
     parser.add_argument("--catalog", default="workspace")
     parser.add_argument("--landing", default="/Volumes/workspace/out_of_the_bubble/landing")
     parser.add_argument("--schema", default="out_of_the_bubble_bronze")
+    parser.add_argument(
+        "--tables", nargs="+", choices=TABLES, default=TABLES, help="only rebuild these tables"
+    )
     args = parser.parse_args()
 
     spark = SparkSession.builder.getOrCreate()
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {args.catalog}.{args.schema}")
-    for table in TABLES:
+    for table in args.tables:
         source = f"{args.landing}/{args.snapshot}/{table}.parquet"
         target = f"{args.catalog}.{args.schema}.{table}"
         df = (

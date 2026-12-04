@@ -10,6 +10,10 @@ In the same pass it writes ``artist_relations``: one row per artist-artist relat
 an artist's document (``artist_mbid, related_mbid, relation_type, direction, ended``), e.g.
 "member of band", "is person", "collaboration". Relationships are MusicBrainz core data (CC0).
 
+And ``artist_aliases``: one row per alias (``artist_mbid, alias, alias_type, locale, ended``), the
+other names an artist is known by: "방탄소년단" for BTS, "Saint Vincent" for St. Vincent, legal
+names, search hints. Aliases are core data too (CC0); the app uses them for search.
+
 Usage::
 
     uv run python -m jobs.extract_artist_metadata data/raw/mb_json_20261128/artist.tar.xz
@@ -52,6 +56,15 @@ RELATION_SCHEMA = pa.schema(
         ("related_mbid", pa.string()),
         ("relation_type", pa.string()),
         ("direction", pa.string()),
+        ("ended", pa.bool_()),
+    ]
+)
+ALIAS_SCHEMA = pa.schema(
+    [
+        ("artist_mbid", pa.string()),
+        ("alias", pa.string()),
+        ("alias_type", pa.string()),
+        ("locale", pa.string()),
         ("ended", pa.bool_()),
     ]
 )
@@ -111,6 +124,53 @@ def artist_relations(doc: dict) -> list[dict]:
     return out
 
 
+def artist_aliases(doc: dict) -> list[dict]:
+    """Other names of one MusicBrainz artist (without empty ones and the main name itself)."""
+    out, seen = [], {doc.get("name")}
+    for alias in doc.get("aliases") or []:
+        name = (alias.get("name") or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        out.append(
+            {
+                "artist_mbid": doc["id"],
+                "alias": name,
+                "alias_type": alias.get("type"),
+                "locale": alias.get("locale"),
+                "ended": alias.get("ended"),
+            }
+        )
+    return out
+
+
+class _SideTable:
+    """A second Parquet output filled in the same pass (relations, aliases), written atomically."""
+
+    def __init__(self, path: Path, schema: pa.Schema, rows_of) -> None:
+        self.path, self.schema, self.rows_of = path, schema, rows_of
+        self.tmp = path.with_suffix(".parquet.tmp")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.writer = pq.ParquetWriter(self.tmp, schema, compression="zstd")
+        self.batch: list[dict] = []
+        self.rows = 0
+
+    def add(self, doc: dict) -> None:
+        self.batch.extend(self.rows_of(doc))
+
+    def flush(self) -> None:
+        if self.batch:
+            self.writer.write_table(pa.Table.from_pylist(self.batch, schema=self.schema))
+            self.rows += len(self.batch)
+            self.batch = []
+
+    def close(self, complete: bool) -> None:
+        self.writer.close()
+        if complete:
+            self.tmp.replace(self.path)  # only a complete file gets the final name
+            log.info("Wrote %d rows to %s", self.rows, self.path)
+
+
 def iter_artist_lines(dump: Path) -> Iterator[bytes]:
     """Stream the lines of ``mbdump/artist`` from the .tar.xz without extracting it."""
     with tarfile.open(dump, mode="r|xz") as tar:
@@ -124,45 +184,49 @@ def iter_artist_lines(dump: Path) -> Iterator[bytes]:
     raise ValueError(f"{dump} has no mbdump/artist member")
 
 
-def extract(dump: Path, output: Path, relations_output: Path | None = None) -> int:
-    """Write artist metadata (and, if requested, artist relations) in one pass over the dump."""
+def extract(
+    dump: Path,
+    output: Path,
+    relations_output: Path | None = None,
+    aliases_output: Path | None = None,
+) -> int:
+    """Write artist metadata, plus relations and aliases if requested, in one pass."""
     output.parent.mkdir(parents=True, exist_ok=True)
     tmp = output.with_suffix(".parquet.tmp")
-    rel_tmp = relations_output.with_suffix(".parquet.tmp") if relations_output else None
-    rows, relations, batch, rel_batch = 0, 0, [], []
-    rel_writer = pq.ParquetWriter(rel_tmp, RELATION_SCHEMA, compression="zstd") if rel_tmp else None
+    sides = [
+        _SideTable(path, schema, rows_of)
+        for path, schema, rows_of in (
+            (relations_output, RELATION_SCHEMA, artist_relations),
+            (aliases_output, ALIAS_SCHEMA, artist_aliases),
+        )
+        if path is not None
+    ]
+    rows, batch, complete = 0, [], False
     try:
         with pq.ParquetWriter(tmp, SCHEMA, compression="zstd") as writer:
             for line in iter_artist_lines(dump):
                 doc = json.loads(line)
                 batch.append(artist_record(doc))
-                if rel_writer is not None:
-                    rel_batch.extend(artist_relations(doc))
+                for side in sides:
+                    side.add(doc)
                 if len(batch) == BATCH_ROWS:
                     writer.write_table(pa.Table.from_pylist(batch, schema=SCHEMA))
                     rows += len(batch)
                     batch = []
-                    if rel_writer is not None and rel_batch:
-                        rel_writer.write_table(
-                            pa.Table.from_pylist(rel_batch, schema=RELATION_SCHEMA)
-                        )
-                        relations += len(rel_batch)
-                        rel_batch = []
+                    for side in sides:
+                        side.flush()
                     if rows % 500_000 == 0:
-                        log.info("%d artists, %d relations", rows, relations)
+                        log.info("%d artists", rows)
             if batch:
                 writer.write_table(pa.Table.from_pylist(batch, schema=SCHEMA))
                 rows += len(batch)
-            if rel_writer is not None and rel_batch:
-                rel_writer.write_table(pa.Table.from_pylist(rel_batch, schema=RELATION_SCHEMA))
-                relations += len(rel_batch)
+            for side in sides:
+                side.flush()
+        complete = True
     finally:
-        if rel_writer is not None:
-            rel_writer.close()
+        for side in sides:
+            side.close(complete)
     tmp.replace(output)  # only a complete file gets the final name
-    if rel_tmp is not None:
-        rel_tmp.replace(relations_output)
-        log.info("Wrote %d relations to %s", relations, relations_output)
     return rows
 
 
@@ -173,9 +237,12 @@ def main() -> None:
     parser.add_argument(
         "--relations-output", type=Path, default=Path("data/meta/artist_relations.parquet")
     )
+    parser.add_argument(
+        "--aliases-output", type=Path, default=Path("data/meta/artist_aliases.parquet")
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    rows = extract(args.dump, args.output, args.relations_output)
+    rows = extract(args.dump, args.output, args.relations_output, args.aliases_output)
     log.info("Wrote %d artists to %s", rows, args.output)
 
 

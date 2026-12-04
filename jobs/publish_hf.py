@@ -1,6 +1,6 @@
 """Publish the artist-level serving tables to a public Hugging Face dataset.
 
-1. Downloads ``artist_index``, ``artist_popularity`` and ``artist_neighbors`` from the Databricks
+1. Downloads the tables in ``SCHEMAS`` from the Databricks
    ``serving`` Volume (written by ``pipelines/export_serving.py``) to ``data/serving/<snapshot>/``.
 2. Validates them: exactly the expected columns, nothing user-level (privacy), sane row counts.
 3. Writes the dataset card (license and attribution) and uploads everything to
@@ -53,6 +53,10 @@ SCHEMAS: dict[str, dict[str, str]] = {
         "artist_id": "int32",
         "related_id": "int32",
         "relation_types": "string",
+    },
+    "artist_aliases": {
+        "artist_id": "int32",
+        "alias": "string",
     },
 }
 
@@ -131,6 +135,8 @@ suggestion.
 * `artist_relations` ({rows["artist_relations"]:,} rows): `artist_id`, `related_id`,
   `relation_types` — MusicBrainz "same project" relationships (band member, alias,
   collaboration, supporting musician), in both directions.
+* `artist_aliases` ({rows["artist_aliases"]:,} rows): `artist_id`, `alias` — other MusicBrainz
+  names of the artist (names in other scripts, legal names, search hints), used for search.
 
 * `listeners`: distinct ListenBrainz users who played the artist in the window, **bots
   excluded**. Tiers: `mainstream` ≥ 1,000; `less_known` 200–999; `niche` 50–199;
@@ -148,7 +154,7 @@ Only **artist-level aggregates** are published: no user ids, no per-user rows. P
 ## Sources and license
 
 * Listening data: [ListenBrainz](https://listenbrainz.org) dumps, **CC0**.
-* Artist names, MBIDs, country, type, begin year and artist relationships:
+* Artist names and aliases, MBIDs, country, type, begin year and artist relationships:
   [MusicBrainz](https://musicbrainz.org) core data, **CC0**.
 * `top_genre`: derived from MusicBrainz genre/tag associations, which are MusicBrainz
   *supplementary* data licensed **CC BY-NC-SA 3.0** — data © MusicBrainz contributors.

@@ -10,7 +10,9 @@ compact integer ``artist_id`` (most listened first) so the app's files stay smal
   artist_type, begin_year;
 * ``artist_neighbors``: artist_id, neighbor_id, rank, similarity, co_listeners;
 * ``artist_relations``: artist_id, related_id, relation_types (MusicBrainz "same project"
-  relationships: band members, aliases, collaborations; both directions).
+  relationships: band members, aliases, collaborations; both directions);
+* ``artist_aliases``: artist_id, alias (other MusicBrainz names, for search: "방탄소년단" for
+  BTS); the main name itself is left out.
 
 Output: /Volumes/workspace/out_of_the_bubble/serving/<snapshot>/<table>/part-*.parquet
 """
@@ -112,11 +114,21 @@ def main() -> None:
             F.array_join("relation_types", ", ").alias("relation_types"),
         )
     )
+    names = tables["artist_index"].select("artist_id", "name")
+    tables["artist_aliases"] = (
+        spark.table(f"{SILVER}.stg_artist_aliases")
+        .join(ids, "artist_mbid")
+        .join(names, "artist_id")
+        .where(F.lower("alias") != F.lower("name"))
+        .select("artist_id", "alias")
+        .distinct()
+    )
     sort_keys = {
         "artist_index": ["artist_id"],
         "artist_popularity": ["artist_id"],
         "artist_neighbors": ["artist_id", "rank"],
         "artist_relations": ["artist_id", "related_id"],
+        "artist_aliases": ["artist_id", "alias"],
     }
     for name, df in tables.items():
         forbidden = {c for c in df.columns if "user" in c.lower()}

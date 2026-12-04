@@ -166,7 +166,19 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
         ),
         tmp_path / "artist_relations.parquet",
     )
+    pq.write_table(
+        pa.table(
+            {
+                "artist_id": pa.array([0, 0, 1, 7], pa.int32()),
+                "alias": ["Björk Guðmundsdóttir", "Bjork", "Bjørn", "Unknown artist"],
+            }
+        ),
+        tmp_path / "artist_aliases.parquet",
+    )
     data = ServingData.from_folder(tmp_path, "test")
+    assert [a.name for a in data.search("gudmundsdottir")] == ["Björk"]  # alias match
+    assert [a.name for a in data.search("bjork")] == ["Björk"]  # once, not twice
+    assert len(data.search_keys) == 4  # 3 names + 1 new alias form; artist 7 is unknown
     assert data.related == {0: frozenset({2}), 2: frozenset({0})}
     assert data.neighbors_of([0, 1, 2, 99]) == {
         0: {2: pytest.approx(0.6), 1: pytest.approx(0.3)},
