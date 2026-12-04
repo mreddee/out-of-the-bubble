@@ -165,6 +165,13 @@ p, li { line-height: 1.5; }
   border-color: rgba(255, 255, 255, 0.25);
 }
 
+/* every control is clickable over its whole surface, text included: a hand cursor and no
+   text selection (dragging a little while clicking used to select words instead) */
+.stButton button, .stButton button *, .stLinkButton a, .stLinkButton a *,
+[data-testid="stRadioGroup"] > div, [data-testid="stRadioGroup"] > div * {
+  cursor: pointer !important; -webkit-user-select: none; user-select: none;
+}
+
 /* ---------------------------------------------------------------- results */
 .oob-results-title {
   font-family: var(--oob-display); font-weight: 900; letter-spacing: -0.05em;

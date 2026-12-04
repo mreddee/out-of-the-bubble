@@ -202,8 +202,12 @@ def explain(
     seeds: Iterable[int],
     artists: Mapping[int, ArtistInfo],
     neighbors_of: NeighborsOf,
+    variant: int | None = None,
 ) -> tuple[tuple[int, ...], str]:
     """The path to show and a one-line explanation in plain English.
+
+    ``variant`` picks the sentence template (default: the suggested artist's id); a results
+    list passes its own numbering so that 8 suggestions get 8 different sentences.
 
     For ``near`` suggestions (a direct link) a bridge through one intermediate artist is shown
     when there is one, because "A -> B -> C" explains more than "A -> C".
@@ -218,25 +222,29 @@ def explain(
         if bridge is not None:
             path = (bridge.seed, bridge.via, bridge.candidate)
     names = [artists[a].name if a in artists else str(a) for a in path]
-    return path, explanation(names, suggestion.artist_id)
+    return path, explanation(names, suggestion.artist_id if variant is None else variant)
 
 
-# One-line explanations; the template is picked by the suggested artist's id, so the same
-# suggestion always gets the same sentence while a list of 8 reads varied.
+# One-line explanations, at least 8 per path length, so a list of 8 suggestions can use 8
+# different sentences (see ``variants``).
 DIRECT_TEMPLATES = (
     "Listeners of {a} also play {c}.",
     "{c} shows up again and again in the playlists of {a} fans.",
     "People who love {a} keep coming back to {c}.",
     "{a} and {c} share a surprising number of listeners.",
+    "Put {a} on and many listeners move straight on to {c}.",
+    "{c} is a regular in the libraries of {a} fans.",
+    "The crowd that plays {a} has quietly adopted {c} too.",
+    "{a} fans who dig a little deeper tend to find {c}.",
 )
 BRIDGE_TEMPLATES = (
     "Fans of {a} often play {b}, whose listeners also love {c}.",
     "From {a} to {b}, and from {b} to {c}: one shared audience at a time.",
     "{b} is the bridge: loved by {a} fans, and a favourite among {c} listeners.",
-    "Many {a} listeners have {b} in rotation, and {b}'s crowd has found {c}.",
+    "Many {a} listeners have {b} in rotation, and the {b} crowd has found {c}.",
     "Follow the {a} crowd to {b}, then one more step to {c}.",
-    "{c} sits right next to {b}, a regular in the {a} listener's library.",
-    "If {a} led you to {b}, {c} is where {b}'s listeners went next.",
+    "{c} sits right next to {b}, a regular in the libraries of {a} listeners.",
+    "If {a} led you to {b}, {c} is where {b} listeners went next.",
     "The listeners {a} and {b} have in common point straight at {c}.",
     "{a} fans already know {b}; {b} fans are quietly playing {c}.",
     "Start at {a}, pass through {b}, land on {c}: each step is a shared audience.",
@@ -245,6 +253,11 @@ CHAIN_TEMPLATES = (
     "From {a} through {mid}: a longer chain of shared listeners leads to {c}.",
     "A few hops away: {a}, then {mid}, and finally {c}.",
     "Follow the trail from {a} via {mid} and you reach {c}.",
+    "Start from {a}, cross {mid}, and the listeners lead you to {c}.",
+    "{c} is further out, but the thread is clear: {a}, {mid}, then {c}.",
+    "Each step shares an audience with the next: {a}, then {mid}, then {c}.",
+    "A long but solid chain links {a} to {c}, through {mid}.",
+    "Listeners carry you from {a} past {mid} all the way to {c}.",
 )
 
 
@@ -257,6 +270,18 @@ def explanation(names: list[str], key: int) -> str:
         return BRIDGE_TEMPLATES[key % len(BRIDGE_TEMPLATES)].format(a=a, b=names[1], c=c)
     mid = " and ".join(names[1:-1])
     return CHAIN_TEMPLATES[key % len(CHAIN_TEMPLATES)].format(a=a, mid=mid, c=c)
+
+
+def variants(path_lengths: Iterable[int], offset: int = 0) -> list[int]:
+    """Template numbers for a list of explanations: consecutive per path length, starting at
+    ``offset``, so up to 8 suggestions of the same kind never share a sentence."""
+    counters: dict[int, int] = {}
+    out = []
+    for n in path_lengths:
+        kind = min(n, 4)
+        out.append(offset + counters.get(kind, 0))
+        counters[kind] = counters.get(kind, 0) + 1
+    return out
 
 
 def refill(

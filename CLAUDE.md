@@ -227,7 +227,8 @@ Parquet su Hugging Face, `recommend()` testata, app Streamlit con le schermate 1
 - **Diversificazione:** due suggerimenti che passano dallo stesso intermediario sono considerati ridondanti (penalità 0,5), così gli 8 risultati non dipendono tutti da un solo ponte. In modalità `near` resta una possibile concentrazione su un solo artista di partenza.
 - **Rifiniture del 04/12/2026:**
   - Niente numeri di ascoltatori nell'interfaccia (sono di ListenBrainz e non coincidono con Spotify): le fasce sono descritte a parole (*known in their scene, rarely on big playlists* / *a small, devoted following* / *barely discovered yet*).
-  - Dieci frasi diverse per spiegare un ponte (`BRIDGE_TEMPLATES` in `recommend.py`), scelte dall'id dell'artista: stabili per lo stesso consiglio, varie nella lista.
+  - Frasi per spiegare i collegamenti in `recommend.py`: 8 per i collegamenti diretti, 10 per i ponti, 8 per le catene. `variants()` le assegna per posizione nella lista (partendo da uno scarto che cambia a ogni ricerca), quindi gli 8 consigli hanno sempre 8 frasi diverse. Niente possessivi `'s` nei modelli ("The Decemberists's").
+  - Testo di pulsanti, link e schede non selezionabile e con cursore a mano: un clic con un minimo trascinamento selezionava le parole invece di premere.
   - Ricerca ripetuta: se i consigli nuovi sono meno di 8, `refill()` completa con quelli già mostrati, ruotati a ogni giro, così non compare mai "No artist matches" per colpa delle ripetizioni.
   - Artisti-ponte: in `sideways`/`far` l'artista intermedio è escluso di proposito (è più vicino, appartiene a `near`). L'app lo spiega sopra i risultati e mostra in fondo, in "Stepping stones in your tier", gli intermediari della fascia scelta che non sono tra i consigliati (`stepping_stones()`).
   - Le risposte (distanza, fascia) sono salvate in `st.session_state.answers`: Streamlit dimentica il valore dei widget non mostrati, e tornando alle domande ricomparivano i valori predefiniti.

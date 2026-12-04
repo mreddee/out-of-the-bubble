@@ -29,9 +29,11 @@ from app.core.recommend import (  # noqa: E402
     ArtistInfo,
     Suggestion,
     explain,
+    explanation,
     recommend,
     refill,
     stepping_stones,
+    variants,
 )
 from app.db import Feedback, new_session_id, save_feedback  # noqa: E402
 
@@ -209,6 +211,7 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
         "distance": distance,
         "tier": tier,
         "items": items,
+        "offset": st.session_state.round * 3,  # a different first sentence on every search
     }
 
 
@@ -263,9 +266,11 @@ def screen_results(data: ServingData) -> None:
         )
         return
 
-    for position, s in enumerate(r["items"], start=1):
+    paths = [explain(s, r["seeds"], data.artists, data.neighbors_of)[0] for s in r["items"]]
+    keys = variants([len(path) for path in paths], r.get("offset", 0))
+    for position, (s, path, key) in enumerate(zip(r["items"], paths, keys, strict=True), 1):
         a = data.artists[s.artist_id]
-        path, text = explain(s, r["seeds"], data.artists, data.neighbors_of)
+        text = explanation([data.artists[x].name for x in path], key)
         with st.container(border=True):
             st.markdown(
                 theme.card_head(position, s.artist_id, a.name, meta_line(a))

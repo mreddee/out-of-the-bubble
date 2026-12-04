@@ -9,6 +9,8 @@ import pytest
 from app.core.data import SearchKey, ServingData, fold, normalize
 from app.core.recommend import (
     BRIDGE_TEMPLATES,
+    CHAIN_TEMPLATES,
+    DIRECT_TEMPLATES,
     ArtistInfo,
     Suggestion,
     explain,
@@ -16,6 +18,7 @@ from app.core.recommend import (
     recommend,
     refill,
     stepping_stones,
+    variants,
 )
 
 # Graph: seed 0 -> {1, 2} (direct), 1 -> {3, 4}, 2 -> {5}, 3 -> {6}, 4 -> {7}.
@@ -318,3 +321,13 @@ def test_stepping_stones_are_intermediates_of_the_tier() -> None:
     assert stepping_stones(sugg, "less_known", artists) == []  # 1 is already suggested
     assert stepping_stones(sugg[:1], "less_known", artists) == [1]
     assert stepping_stones(sugg[:1], "less_known", artists, exclude={1}) == []
+
+
+def test_a_list_of_eight_gets_eight_different_sentences() -> None:
+    assert min(len(DIRECT_TEMPLATES), len(BRIDGE_TEMPLATES), len(CHAIN_TEMPLATES)) >= 8
+    for n in (2, 3, 4):
+        names = [f"Artist{i}" for i in range(n)]
+        for offset in (0, 5, 17):
+            keys = variants([n] * 8, offset)
+            assert len({explanation(names, k) for k in keys}) == 8
+    assert variants([3, 2, 3, 2], 4) == [4, 4, 5, 5]
