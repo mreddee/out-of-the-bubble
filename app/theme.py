@@ -188,16 +188,23 @@ p, li { line-height: 1.5; }
 .stApp .oob-name { font-weight: 800; font-size: clamp(1.5rem, 4.5vw, 2.1rem); line-height: 1.05;
             letter-spacing: -0.045em; color: var(--oob-black); }
 .oob-meta { color: var(--oob-muted); font-size: 0.95rem; margin-top: 0.35rem; }
-.oob-listen { text-align: right; }
+.oob-card-id { flex: 1 1 auto; }
+/* the listen block hugs the right edge, also when a long name pushes it onto its own line;
+   it is as wide as its widest line ("or YouTube · Bandcamp · MusicBrainz") and the button
+   stretches to exactly that width */
+.oob-listen { margin-left: auto; display: flex; flex-direction: column; align-items: stretch;
+              width: max-content; text-align: right; }
 .stApp a.oob-listen-btn {
-  display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.8rem 2.1rem;
+  display: flex; justify-content: center; align-items: center; gap: 0.6rem;
+  padding: 0.8rem 0.6rem;
   background: var(--oob-black); color: var(--oob-white) !important; font-weight: 600;
   text-decoration: none !important; white-space: nowrap;
 }
 .stApp a.oob-listen-btn:hover { background: #2A2A2A; }
 .oob-dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%;
            background: var(--oob-red); }
-.oob-alt { color: var(--oob-muted); font-size: 0.85rem; margin-top: 0.45rem; }
+.oob-alt { color: var(--oob-muted); font-size: 0.85rem; margin-top: 0.45rem;
+           white-space: nowrap; }
 .stApp .oob-alt a { color: var(--oob-muted) !important; text-decoration: underline;
                     text-underline-offset: 2px; }
 .oob-why-band { background: var(--oob-paper); border-top: 1px solid var(--oob-rule);
@@ -216,7 +223,7 @@ p, li { line-height: 1.5; }
 .oob-node-role { color: var(--oob-muted); font-size: 0.85rem; margin-top: 0.75rem; }
 .oob-node.oob-here .oob-node-role { color: var(--oob-red); }
 .oob-node-name { font-weight: 700; font-size: 1.02rem; color: var(--oob-black);
-                 letter-spacing: -0.01em; overflow-wrap: anywhere; }
+                 letter-spacing: -0.01em; overflow-wrap: break-word; hyphens: auto; }
 /* bottom band: the feedback row (a Streamlit columns block inside the card) */
 /* Streamlit gives markdown blocks a -1rem bottom margin, which pulled the feedback row up
    against the trail band: cancel it inside the card so the row sits centered in its band */
@@ -243,8 +250,6 @@ p, li { line-height: 1.5; }
 [class*="st-key-more"] button:hover p { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {
   .oob-card-top, .oob-why-band { padding-left: 1rem; padding-right: 1rem; }
-  .oob-listen { text-align: left; width: 100%; }
-  .stApp a.oob-listen-btn { width: 100%; justify-content: center; box-sizing: border-box; }
   .oob-cover { width: 60px; height: 60px; font-size: 1.25rem; }
   /* feedback row on phones: 👍 👎 "Already knew it" on one line, "More like this" below */
   [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
@@ -307,8 +312,8 @@ def logo() -> str:
 
 
 TAGLINE = (
-    "Lesser-known artists connected to what you love, and <b>why</b> each one is suggested. "
-    "No account needed."
+    "Lesser-known artists connected to what you love, and <b>why</b> each one is suggested."
+    "<br>No account needed."
 )
 
 
