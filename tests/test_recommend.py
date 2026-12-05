@@ -47,14 +47,21 @@ def ids(suggestions):
     return [s.artist_id for s in suggestions]
 
 
+def at(suggestions, hops):
+    """Suggestions exactly ``hops`` away. Shorter lists are topped up with artists one hop
+    further, always after these: check that they come first."""
+    level = [s for s in suggestions if len(s.path) == hops + 1]
+    assert suggestions[: len(level)] == level
+    return level
+
+
 def test_near_returns_direct_neighbors_in_the_tier() -> None:
-    got = recommend([0], "near", "niche", neighbors_of, ARTISTS)
+    got = at(recommend([0], "near", "niche", neighbors_of, ARTISTS), 1)
     assert set(ids(got)) == {10, 11, 12}  # 1 and 2 are mainstream
-    assert all(len(s.path) == 2 for s in got)
 
 
 def test_sideways_goes_two_hops_and_skips_direct_neighbors() -> None:
-    got = recommend([0], "sideways", "niche", neighbors_of, ARTISTS)
+    got = at(recommend([0], "sideways", "niche", neighbors_of, ARTISTS), 2)
     # 3 (0.9*0.8), 4 (0.9*0.6), 5 (0.8*0.7); never 10/11/12 (direct) nor 0
     assert ids(got)[0] == 3 and set(ids(got)) == {3, 4, 5}
     assert got[0].path == (0, 1, 3) and got[0].similarities == (0.9, 0.8)
@@ -83,7 +90,7 @@ def test_exclusions_and_seeds_are_never_suggested() -> None:
 def test_artists_related_to_a_seed_are_never_suggested() -> None:
     # 3 is a side project of the seed (e.g. a band member's project), reachable in two hops
     got = recommend([0], "sideways", "niche", neighbors_of, ARTISTS, related={0: {3}, 3: {0}})
-    assert 3 not in ids(got) and set(ids(got)) == {4, 5}
+    assert 3 not in ids(got) and set(ids(at(got, 2))) == {4, 5}
 
 
 def test_mmr_avoids_near_duplicates() -> None:
@@ -108,7 +115,7 @@ def test_mmr_spreads_suggestions_over_different_bridges() -> None:
 
 
 def test_scores_add_up_over_several_seeds() -> None:
-    got = recommend([1, 2], "near", "niche", neighbors_of, ARTISTS)
+    got = at(recommend([1, 2], "near", "niche", neighbors_of, ARTISTS), 1)
     assert set(ids(got)) == {3, 4, 5}
 
 
@@ -331,3 +338,31 @@ def test_a_list_of_eight_gets_eight_different_sentences() -> None:
             keys = variants([n] * 8, offset)
             assert len({explanation(names, k) for k in keys}) == 8
     assert variants([3, 2, 3, 2], 4) == [4, 4, 5, 5]
+
+
+def test_near_is_topped_up_one_hop_further_when_the_tier_is_empty() -> None:
+    # seed 0 has only mainstream neighbors (1, 2); their neighbors 3, 4 are less known
+    artists = {
+        i: ArtistInfo(i, f"m{i}", f"A{i}", 100, t)
+        for i, t in [
+            (0, "mainstream"),
+            (1, "mainstream"),
+            (2, "mainstream"),
+            (3, "less_known"),
+            (4, "less_known"),
+        ]
+    }
+    graph = {
+        0: {1: 0.9, 2: 0.8},
+        1: {0: 0.9, 3: 0.7},
+        2: {0: 0.8, 4: 0.6},
+        3: {1: 0.7},
+        4: {2: 0.6},
+    }
+
+    def nbrs(ids):
+        return {i: graph.get(i, {}) for i in ids}
+
+    out = recommend([0], "near", "less_known", nbrs, artists, k=8)
+    assert [s.artist_id for s in out] == [3, 4]
+    assert all(len(s.path) == 3 for s in out)  # reached through one intermediate

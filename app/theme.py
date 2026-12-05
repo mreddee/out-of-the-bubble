@@ -218,10 +218,13 @@ p, li { line-height: 1.5; }
 .oob-node-name { font-weight: 700; font-size: 1.02rem; color: var(--oob-black);
                  letter-spacing: -0.01em; overflow-wrap: anywhere; }
 /* bottom band: the feedback row (a Streamlit columns block inside the card) */
+/* Streamlit gives markdown blocks a -1rem bottom margin, which pulled the feedback row up
+   against the trail band: cancel it inside the card so the row sits centered in its band */
+[data-testid="stMarkdownContainer"]:has(> .oob-card) { margin-bottom: 0 !important; }
 /* (Streamlit 1.67 wraps the columns block: card > stLayoutWrapper > stHorizontalBlock) */
 [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
   [data-testid="stHorizontalBlock"] {
-  padding: 1.2rem 1.6rem 1.3rem !important; align-items: center; gap: 0.6rem !important;
+  padding: 1.2rem 1.6rem 1.15rem !important; align-items: center; gap: 0.6rem !important;
 }
 [class*="st-key-fbup"] button, [class*="st-key-fbdown"] button {
   width: 46px; min-height: 46px; padding: 0; justify-content: center;

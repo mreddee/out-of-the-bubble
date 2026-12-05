@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # `app` importa
 from app import theme  # noqa: E402
 from app.core.data import ServingData  # noqa: E402
 from app.core.recommend import (  # noqa: E402
+    HOPS,
     TIERS,
     ArtistInfo,
     Suggestion,
@@ -281,6 +282,13 @@ def screen_results(data: ServingData) -> None:
         f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
     )
+    if any(len(s.path) - 1 > HOPS[r["distance"]] for s in r["items"]):
+        st.markdown(
+            f"<div class='oob-why'>Few {escape(t_label.lower())} artists sit this close to "
+            "your picks (their listeners mostly play well-known names), so the list "
+            "continues with artists one step further away.</div>",
+            unsafe_allow_html=True,
+        )
     if r["distance"] != "near":
         st.markdown(
             "<div class='oob-why'>The shared audiences on each trail are one step closer to "

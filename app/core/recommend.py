@@ -8,7 +8,9 @@ similarity}) and ``artists`` (artist id -> ArtistInfo); ties are broken by artis
    ``far`` = 3 hops through two intermediates. For ``sideways`` / ``far`` every hop must be
    "solid" (similarity >= MIN_HOP_SIMILARITY) and the candidate must *not* be reachable in fewer
    hops, so it really is further away.
-2. **Tier filter**: only artists of the chosen tier.
+2. **Tier filter**: only artists of the chosen tier. If a distance yields fewer than k artists
+   (very popular seeds have almost only mainstream neighbors), the list is topped up with
+   artists one hop further away, ranked after the others.
 3. **Exclusions**: the seeds, any artist the user already knows, and artists linked to a seed by
    a "same project" relationship (band member, alias, collaboration): they are the seed under
    another name, not a discovery. The published neighbor tables already drop such pairs; this
@@ -138,12 +140,34 @@ def recommend(
         raise ValueError(f"distance must be one of {tuple(HOPS)}")
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {TIERS}")
-    hops = HOPS[distance]
-    too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
     excluded = set(exclude) | set(seeds)
     for seed in seeds:
         excluded |= set((related or {}).get(seed, ()))
 
+    # Very popular seeds can have (almost) no neighbor in the lower tiers: Bob Dylan's and
+    # Queen's top-100 neighbors are all mainstream. When a distance yields fewer than k
+    # artists, the list is topped up with artists one hop further away, after the others.
+    picked: list[Suggestion] = []
+    for hops in range(HOPS[distance], max(HOPS.values()) + 1):
+        found = _level(seeds, hops, tier, neighbors_of, artists, excluded, k - len(picked))
+        picked += found
+        excluded |= {s.artist_id for s in found}
+        if len(picked) >= k:
+            break
+    return picked
+
+
+def _level(
+    seeds: list[int],
+    hops: int,
+    tier: str,
+    neighbors_of: NeighborsOf,
+    artists: Mapping[int, ArtistInfo],
+    excluded: set[int],
+    k: int,
+) -> list[Suggestion]:
+    """Up to ``k`` suggestions exactly ``hops`` away from the seeds (steps 1-5 above)."""
+    too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
     scores: dict[int, float] = {}
     best_path: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
     for seed in seeds:
