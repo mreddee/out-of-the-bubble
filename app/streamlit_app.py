@@ -29,11 +29,9 @@ from app.core.recommend import (  # noqa: E402
     ArtistInfo,
     Suggestion,
     explain,
-    explanation,
     recommend,
     refill,
     stepping_stones,
-    variants,
 )
 from app.db import Feedback, new_session_id, save_feedback  # noqa: E402
 
@@ -50,7 +48,6 @@ TIER_LABELS = {
     "niche": ("Niche", "a small, devoted following"),
     "hidden_gems": ("Hidden gems", "barely discovered yet"),
 }
-FEEDBACK = {"like": "👍 Like", "not_for_me": "👎 Not for me", "already_knew": "🙃 Already knew it"}
 MIN_SEEDS, MAX_SEEDS = 3, 5
 
 
@@ -79,8 +76,9 @@ def label(a: ArtistInfo) -> str:
 
 
 def meta_line(a: ArtistInfo) -> str:
-    tier = TIER_LABELS.get(a.tier, (None, None))[1]
-    parts = [a.top_genre, a.country, tier]
+    parts = [a.top_genre.capitalize() if a.top_genre else None, a.country]
+    if not any(parts):  # no genre nor country on MusicBrainz: describe the tier instead
+        parts = [TIER_LABELS.get(a.tier, (None, None))[1]]
     return " · ".join(p for p in parts if p)
 
 
@@ -235,6 +233,41 @@ def record(data: ServingData, s: Suggestion, position: int, value: str) -> None:
         st.toast("Could not save the feedback right now.")
 
 
+def feedback_row(data: ServingData, s: Suggestion, position: int, a: ArtistInfo) -> None:
+    """Bottom band of a card: 👍 and 👎 as square icon buttons, "Already knew it", and
+    "More like this →" on the right. The chosen feedback is filled black."""
+    r = st.session_state.results
+    chosen = st.session_state.feedback.get(s.artist_id)
+    up, down, knew, _, more = st.columns([0.6, 0.6, 1.9, 1.2, 2.0], vertical_alignment="center")
+    buttons = (
+        (up, "like", "fbup", dict(label="", icon=":material/thumb_up:", help="Like")),
+        (
+            down,
+            "not_for_me",
+            "fbdown",
+            dict(label="", icon=":material/thumb_down:", help="Not for me"),
+        ),
+        (knew, "already_knew", "fbknew", dict(label="Already knew it")),
+    )
+    for col, value, key, kwargs in buttons:
+        if col.button(
+            key=f"{key}{s.artist_id}",
+            type="primary" if chosen == value else "secondary",
+            **kwargs,
+        ):
+            record(data, s, position, value)
+            st.rerun()
+    if more.button(
+        "More like this",
+        key=f"more{s.artist_id}",
+        type="tertiary",
+        icon=":material/arrow_forward:",
+        icon_position="right",
+    ):
+        run(data, [s.artist_id], r["distance"], r["tier"], title=f"More like {a.name}")
+        st.rerun()
+
+
 def screen_results(data: ServingData) -> None:
     r = st.session_state.results
     if st.button("← Change my answers"):
@@ -248,12 +281,13 @@ def screen_results(data: ServingData) -> None:
         f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
     )
-    bridge_note = "The name in the middle of each path is the stepping stone: an artist "
-    bridge_note += "your favourites' listeners also play, leading to the suggestion."
     if r["distance"] != "near":
-        bridge_note += " Stepping stones are one step closer to your artists, so they show up "
-        bridge_note += "under Near rather than here; the ones in your tier are listed at the end."
-    st.markdown(f"<div class='oob-why'>{escape(bridge_note)}</div>", unsafe_allow_html=True)
+        st.markdown(
+            "<div class='oob-why'>The shared audiences on each trail are one step closer to "
+            "your artists, so they show up under Near rather than here; the ones in your tier "
+            "are listed at the end.</div>",
+            unsafe_allow_html=True,
+        )
     st.write("")
     if not r["items"]:
         st.info(
@@ -261,37 +295,21 @@ def screen_results(data: ServingData) -> None:
         )
         return
 
-    paths = [explain(s, r["seeds"], data.artists, data.neighbors_of)[0] for s in r["items"]]
-    keys = variants([len(path) for path in paths], r.get("offset", 0))
-    for position, (s, path, key) in enumerate(zip(r["items"], paths, keys, strict=True), 1):
+    for position, s in enumerate(r["items"], 1):
         a = data.artists[s.artist_id]
-        text = explanation([data.artists[x].name for x in path], key)
+        path, _ = explain(s, r["seeds"], data.artists, data.neighbors_of)
         with st.container(border=True):
             st.markdown(
-                theme.card_head(position, s.artist_id, a.name, meta_line(a))
-                + theme.bridge_path([data.artists[x].name for x in path])
-                + f"<div class='oob-why'>{escape(text)}</div>",
+                theme.artist_card(
+                    position,
+                    a.name,
+                    meta_line(a),
+                    listen_links(a),
+                    [data.artists[x].name for x in path],
+                ),
                 unsafe_allow_html=True,
             )
-            link_cols = st.columns(4)
-            for col, (name, url) in zip(link_cols, listen_links(a).items(), strict=True):
-                col.link_button(name, url, use_container_width=True)
-            chosen = st.session_state.feedback.get(s.artist_id)
-            fb_cols = st.columns(4)  # equal widths, like the links
-            for col, (value, text_label) in zip(fb_cols, FEEDBACK.items(), strict=False):
-                if col.button(
-                    text_label,
-                    key=f"fb{value}{s.artist_id}",
-                    type="primary" if chosen == value else "secondary",
-                    use_container_width=True,
-                ):
-                    record(data, s, position, value)
-                    st.rerun()
-            if fb_cols[3].button(
-                "More like this", key=f"more{s.artist_id}", use_container_width=True
-            ):
-                run(data, [s.artist_id], r["distance"], r["tier"], title=f"More like {a.name}")
-                st.rerun()
+            feedback_row(data, s, position, a)
 
     stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     if stones:
@@ -306,11 +324,9 @@ def screen_results(data: ServingData) -> None:
             a = data.artists[a_id]
             with st.container(border=True):
                 st.markdown(
-                    theme.card_head(None, a_id, a.name, meta_line(a)), unsafe_allow_html=True
+                    theme.artist_card(None, a.name, meta_line(a), listen_links(a)),
+                    unsafe_allow_html=True,
                 )
-                cols = st.columns(4)
-                for col, (name, url) in zip(cols, listen_links(a).items(), strict=True):
-                    col.link_button(name, url, use_container_width=True)
 
     st.markdown(
         "<div class='oob-footer'>Listening data: ListenBrainz (CC0). Artist data: MusicBrainz "

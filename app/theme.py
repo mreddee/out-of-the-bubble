@@ -166,26 +166,100 @@ p, li { line-height: 1.5; }
 }
 .oob-muted { color: var(--oob-muted); font-size: 0.92rem; }
 /* artist cards: the bordered block is the stVerticalBlock holding the card head */
-[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card-head) {
+/* ---------------------------------------------------------------- artist card ("scheda
+   artista M5"): a white top band (cover, number, name, listen button), a paper band with the
+   trail of shared audiences, a white band with the feedback buttons; thin black rules. */
+[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card) {
   border-radius: 0 !important; border: 1px solid var(--oob-rule) !important;
-  background: var(--oob-white); padding: 0.35rem 0.4rem; margin-bottom: 0.5rem;
+  background: var(--oob-white); padding: 0 !important; gap: 0 !important;
+  margin-bottom: 1.1rem; overflow: hidden;
 }
-.oob-card-head { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.7rem; }
-.oob-rank { font-weight: 800; font-size: 1.6rem; letter-spacing: -0.045em; min-width: 1.6rem;
-            color: var(--oob-black); flex: 0 0 auto; white-space: nowrap; }
+.oob-card-top { display: flex; align-items: center; justify-content: space-between;
+                flex-wrap: wrap; gap: 1rem 1.5rem; padding: 1.5rem 1.6rem; }
+.oob-card-id { display: flex; align-items: center; gap: 1.3rem; min-width: 0; }
 .oob-cover {
-  flex: 0 0 auto; width: 56px; height: 56px; display: flex; align-items: center;
+  flex: 0 0 auto; width: 80px; height: 80px; display: flex; align-items: center;
   justify-content: center; background: var(--oob-black); color: var(--oob-white);
-  font-weight: 800; font-size: 1.25rem; letter-spacing: -0.04em;
+  font-weight: 800; font-size: 1.6rem; letter-spacing: -0.04em;
 }
-.oob-name { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.03em; line-height: 1.15;
-            color: var(--oob-black); }
-.oob-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem;
-            margin: 0.8rem 0 0.2rem; font-size: 0.88rem; }
-.oob-path .oob-chip { margin: 0; }
-.oob-path .oob-arrow { color: var(--oob-muted); }
-.oob-path .oob-chip.oob-here { background: var(--oob-black); color: var(--oob-white); }
-.oob-why { color: var(--oob-muted); font-size: 0.9rem; margin: 0.35rem 0 0.6rem; }
+.oob-title-row { display: flex; align-items: baseline; gap: 0.55rem; flex-wrap: wrap; }
+/* (.stApp prefix: the base rule gives every span the medium weight) */
+.stApp .oob-rank { color: var(--oob-red); font-weight: 600; font-size: 1rem; flex: 0 0 auto; }
+.stApp .oob-name { font-weight: 800; font-size: clamp(1.5rem, 4.5vw, 2.1rem); line-height: 1.05;
+            letter-spacing: -0.045em; color: var(--oob-black); }
+.oob-meta { color: var(--oob-muted); font-size: 0.95rem; margin-top: 0.35rem; }
+.oob-listen { text-align: right; }
+.stApp a.oob-listen-btn {
+  display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.8rem 2.1rem;
+  background: var(--oob-black); color: var(--oob-white) !important; font-weight: 600;
+  text-decoration: none !important; white-space: nowrap;
+}
+.stApp a.oob-listen-btn:hover { background: #2A2A2A; }
+.oob-dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%;
+           background: var(--oob-red); }
+.oob-alt { color: var(--oob-muted); font-size: 0.85rem; margin-top: 0.45rem; }
+.stApp .oob-alt a { color: var(--oob-muted) !important; text-decoration: underline;
+                    text-underline-offset: 2px; }
+.oob-why-band { background: var(--oob-paper); border-top: 1px solid var(--oob-rule);
+                border-bottom: 1px solid var(--oob-rule); padding: 1rem 1.6rem 1.2rem; }
+.oob-why-label { font-size: 0.76rem; font-weight: 600; letter-spacing: 0.08em;
+                 text-transform: uppercase; color: var(--oob-muted); }
+.oob-trail { position: relative; display: grid; margin-top: 0.75rem; }
+.oob-trail::before { content: ""; position: absolute; left: 8px; right: 0; top: 8px;
+                     height: 2px; background: var(--oob-black); }
+.oob-node { position: relative; min-width: 0; padding-right: 0.6rem; }
+.oob-node-dot { position: relative; z-index: 1; width: 18px; height: 18px; border-radius: 50%;
+                box-sizing: border-box; border: 2px solid var(--oob-black);
+                background: var(--oob-white); }
+.oob-node.oob-here .oob-node-dot { width: 24px; height: 24px; margin: -3px 0 0 -3px;
+                                   border: none; background: var(--oob-red); }
+.oob-node-role { color: var(--oob-muted); font-size: 0.85rem; margin-top: 0.75rem; }
+.oob-node.oob-here .oob-node-role { color: var(--oob-red); }
+.oob-node-name { font-weight: 700; font-size: 1.02rem; color: var(--oob-black);
+                 letter-spacing: -0.01em; overflow-wrap: anywhere; }
+/* bottom band: the feedback row (a Streamlit columns block inside the card) */
+/* (Streamlit 1.67 wraps the columns block: card > stLayoutWrapper > stHorizontalBlock) */
+[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
+  [data-testid="stHorizontalBlock"] {
+  padding: 1.2rem 1.6rem 1.3rem !important; align-items: center; gap: 0.6rem !important;
+}
+[class*="st-key-fbup"] button, [class*="st-key-fbdown"] button {
+  width: 46px; min-height: 46px; padding: 0; justify-content: center;
+}
+[class*="st-key-fbknew"] button { min-height: 46px; padding: 0 1.4rem; }
+/* "More like this →" sits at the right edge: its column stacks its content to the end */
+[data-testid="stColumn"]:has([class*="st-key-more"]) [data-testid="stVerticalBlock"] {
+  align-items: flex-end;
+}
+[class*="st-key-more"] button, [class*="st-key-more"] button:hover {
+  background: transparent !important; border: none !important; color: var(--oob-black) !important;
+  padding: 0; min-height: 46px;
+}
+[class*="st-key-more"] button p { font-weight: 600; color: var(--oob-black) !important;
+                                  font-size: 1rem; }
+[class*="st-key-more"] button:hover p { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 640px) {
+  .oob-card-top, .oob-why-band { padding-left: 1rem; padding-right: 1rem; }
+  .oob-listen { text-align: left; width: 100%; }
+  .stApp a.oob-listen-btn { width: 100%; justify-content: center; box-sizing: border-box; }
+  .oob-cover { width: 60px; height: 60px; font-size: 1.25rem; }
+  /* feedback row on phones: 👍 👎 "Already knew it" on one line, "More like this" below */
+  [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
+    [data-testid="stHorizontalBlock"] { padding: 1rem; }
+  [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
+  }
+  [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4) { display: none; }
+  [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(5) {
+    flex: 1 1 100% !important;
+  }
+  [data-testid="stColumn"]:has([class*="st-key-more"]) [data-testid="stVerticalBlock"] {
+    align-items: flex-start;
+  }
+}
 .oob-footer { color: var(--oob-muted); font-size: 0.8rem; margin-top: 2.4rem;
               padding-top: 0.7rem; border-top: 1px solid var(--oob-rule); }
 
@@ -200,10 +274,6 @@ p, li { line-height: 1.5; }
   }
   .stButton button, .stLinkButton a { min-height: 2.5rem; padding: 0.35rem 0.6rem; }
   .stButton button p, .stLinkButton a p { font-size: 0.9rem; }
-}
-@media (max-width: 480px) {
-  .oob-rank { min-width: 1.3rem; font-size: 1.35rem; }
-  .oob-cover { width: 46px; height: 46px; font-size: 1.05rem; }
 }
 </style>
 """
@@ -267,22 +337,58 @@ def cover(artist_id: int, name: str) -> str:
     return f"<div class='oob-cover' aria-hidden='true'>{escape(initials(name))}</div>"
 
 
-def card_head(rank: int | None, artist_id: int, name: str, meta: str) -> str:
-    rank_html = f"<div class='oob-rank'>{rank}</div>" if rank is not None else ""
+TRAIL_ROLES = ("You picked", "Shared audience", "Suggested")
+
+
+def trail(names: list[str]) -> str:
+    """The path as a line with nodes: hollow for your artist and the shared audiences, the
+    red dot for the suggestion. Nodes sit at the start of equal columns, so with three of them
+    they fall at 0, 1/3 and 2/3 of the line, which runs on to the right edge."""
+    nodes = []
+    for i, name in enumerate(names):
+        last = i == len(names) - 1
+        role = TRAIL_ROLES[0] if i == 0 else TRAIL_ROLES[2] if last else TRAIL_ROLES[1]
+        nodes.append(
+            f"<div class='oob-node{' oob-here' if last else ''}'><div class='oob-node-dot'></div>"
+            f"<div class='oob-node-role'>{role}</div>"
+            f"<div class='oob-node-name'>{escape(name)}</div></div>"
+        )
     return (
-        f"<div class='oob-card-head'>{rank_html}{cover(artist_id, name)}"
-        f"<div><div class='oob-name'>{escape(name)}</div>"
-        f"<div class='oob-muted'>{escape(meta)}</div></div></div>"
+        "<div class='oob-why-band'>"
+        "<div class='oob-why-label'>Why this artist · each step is a shared audience</div>"
+        f"<div class='oob-trail' style='grid-template-columns: repeat({len(names)}, 1fr)'>"
+        f"{''.join(nodes)}</div></div>"
     )
 
 
-def bridge_path(names: list[str]) -> str:
-    """Seed -> intermediate(s) -> suggestion as ruled chips; the last one is filled black."""
-    chips = [
-        f"<span class='oob-chip{' oob-here' if i == len(names) - 1 else ''}'>{escape(n)}</span>"
-        for i, n in enumerate(names)
-    ]
-    return "<div class='oob-path'>" + "<span class='oob-arrow'>→</span>".join(chips) + "</div>"
+def artist_card(
+    rank: int | None,
+    name: str,
+    meta: str,
+    links: dict[str, str],
+    path: list[str] | None = None,
+) -> str:
+    """Top band (cover, red number, name, meta, "Listen on Spotify" and the other links) and,
+    when a path is given, the band with the trail. ``links`` maps service name -> URL, the
+    first one being the main button."""
+    (main_name, main_url), *others = links.items()
+    alt = " · ".join(
+        f"<a href='{escape(url)}' target='_blank' rel='noopener'>{escape(n)}</a>"
+        for n, url in others
+    )
+    number = f"<span class='oob-rank'>{rank:02d}</span>" if rank is not None else ""
+    return (
+        "<div class='oob-card'><div class='oob-card-top'><div class='oob-card-id'>"
+        f"{cover(0, name)}<div><div class='oob-title-row'>{number}"
+        f"<span class='oob-name'>{escape(name)}</span></div>"
+        f"<div class='oob-meta'>{escape(meta)}</div></div></div>"
+        "<div class='oob-listen'>"
+        f"<a class='oob-listen-btn' href='{escape(main_url)}' target='_blank' rel='noopener'>"
+        f"<span class='oob-dot'></span>Listen on {escape(main_name)}</a>"
+        f"<div class='oob-alt'>or {alt}</div></div></div>"
+        + (trail(path) if path else "")
+        + "</div>"
+    )
 
 
 def chips(names: list[str]) -> str:

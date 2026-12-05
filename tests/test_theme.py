@@ -1,21 +1,35 @@
 """The HTML fragments of the UI: escaping (names come from MusicBrainz) and small helpers."""
 
 from app.theme import (
-    bridge_path,
+    artist_card,
     bubble_title,
-    card_head,
     chips,
     cover,
     initials,
     step_header,
+    trail,
 )
 
 
 def test_artist_names_are_escaped() -> None:
     evil = "<img src=x onerror=alert(1)>"
-    for html in (card_head(1, 7, evil, evil), bridge_path(["A", evil]), chips([evil])):
+    links = {"Spotify": "https://x/?q=<b>", "YouTube": "https://y"}
+    for html in (artist_card(1, evil, evil, links, ["A", evil]), trail([evil, "B"]), chips([evil])):
         assert "<img" not in html and "&lt;img" in html
-    assert "<img" not in cover(7, evil)
+    assert "<img" not in cover(7, evil) and "?q=<b>" not in artist_card(1, "A", "", links)
+
+
+def test_artist_card_follows_the_m5_layout() -> None:
+    links = {"Spotify": "s", "YouTube": "y", "Bandcamp": "b", "MusicBrainz": "m"}
+    html = artist_card(
+        1, "Amen Dunes", "Lo-fi · US", links, ["Karl Blau", "Kevin Morby", "Amen Dunes"]
+    )
+    assert "<span class='oob-rank'>01</span>" in html and "Listen on Spotify" in html
+    assert html.count("<a href=") == 3  # the other services, under the main button
+    assert html.count("oob-node-dot") == 3 and html.count("oob-here") == 1
+    assert "You picked" in html and "Shared audience" in html and "Suggested" in html
+    assert "repeat(3, 1fr)" in html
+    assert "oob-why-band" not in artist_card(None, "X", "", links)  # stepping stones: no trail
 
 
 def test_logo_is_an_accessible_heading_with_the_ring_and_the_red_dot() -> None:
