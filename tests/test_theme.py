@@ -18,12 +18,13 @@ def test_artist_names_are_escaped() -> None:
     assert "<img" not in cover(7, evil)
 
 
-def test_logo_is_an_accessible_heading_with_solid_and_outlined_words() -> None:
+def test_logo_is_an_accessible_heading_with_the_ring_and_the_red_dot() -> None:
     html = bubble_title()
     assert "role='heading'" in html and "aria-label='Out of the bubble'" in html
     assert "class='oob-tagline'" in html
-    assert "fill='#36E9FF'>ut of the</text>" in html  # solid cyan
-    assert "stroke='#F05BE8' stroke-width='2.6'>bubble</text>" in html  # pink outline
+    assert ">Out of the bubble</text>" in html
+    assert "fill='none' stroke='#111111'" in html  # the ring
+    assert html.count("#E8361F") == 1  # one red dot, and only one
 
 
 def test_initials() -> None:
@@ -34,7 +35,7 @@ def test_initials() -> None:
     assert initials("!!!") == "!"
 
 
-def test_cover_color_is_stable_per_artist() -> None:
-    assert cover(3, "X") == cover(3, "X") and cover(3, "X") != cover(4, "X")
+def test_cover_is_a_black_square_with_initials() -> None:
+    assert cover(3, "Lucio Dalla") == "<div class='oob-cover' aria-hidden='true'>LD</div>"
     assert step_header(2, "Far").startswith("<div class='oob-step'><span class='oob-step-num'>2<")
     assert "oob-step-num" not in step_header(None, "Far")

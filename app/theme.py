@@ -1,8 +1,12 @@
 """Look and feel of the app: CSS and small HTML fragments (pure functions, no Streamlit).
 
-The style mixes two references: the bold gradients, heavy type and numbered "top" lists of a
-yearly listening recap, and the frosted-glass cards, large radii and system font of a modern
-music player. "Bubble" in the title is written with soap bubbles, one letter each.
+Visual identity "02 · Radio svizzera": a grid, thin rules and a single red dot, the dot that
+has left the circle. Clean and authoritative, like an independent radio station.
+
+* Colors: black #111111, signal red #E8361F, paper #EFEEEA, white #FFFFFF.
+* Type: Inter ExtraBold for the logo and titles (tight leading, -4.5% tracking), Inter Medium
+  for text and interface.
+* Red is used for one thing at a time: the dot, the step number, the active choice.
 
 Every artist name goes through ``html.escape``: names come from MusicBrainz, not from us.
 """
@@ -11,177 +15,135 @@ from __future__ import annotations
 
 from html import escape
 
-# Gradient pairs for artist "covers"; an artist always gets the same one (by id).
-COVER_GRADIENTS = (
-    ("#36E9FF", "#7B4DFF"),
-    ("#F05BE8", "#7B4DFF"),
-    ("#13A7A3", "#36E9FF"),
-    ("#3B47D6", "#F05BE8"),
-    ("#B20FB6", "#3B47D6"),
-    ("#7B4DFF", "#13A7A3"),
-    ("#36E9FF", "#F05BE8"),
-    ("#3B47D6", "#13A7A3"),
-)
+BLACK = "#111111"
+RED = "#E8361F"
+PAPER = "#EFEEEA"
+WHITE = "#FFFFFF"
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;800&display=swap');
 
 :root {
-  --oob-bg: #0B0B10;
-  --oob-text: #F5F5F7;
-  --oob-muted: #A1A1AA;
-  /* the logo's colors */
-  --oob-cyan: #36E9FF;
-  --oob-pink: #F05BE8;
-  --oob-magenta: #B20FB6;
-  --oob-violet: #7B4DFF;
-  --oob-blue: #3B47D6;
-  --oob-teal: #13A7A3;
-  --oob-glass: rgba(255, 255, 255, 0.06);
-  --oob-glass-strong: rgba(255, 255, 255, 0.10);
-  --oob-line: rgba(255, 255, 255, 0.12);
-  --oob-gradient: linear-gradient(120deg, #36E9FF 0%, #7B4DFF 50%, #F05BE8 100%);
-  --oob-button: linear-gradient(120deg, #6A3DF5 0%, #C032D6 100%);
-  --oob-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
-  --oob-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
+  --oob-black: #111111;
+  --oob-red: #E8361F;
+  --oob-paper: #EFEEEA;
+  --oob-white: #FFFFFF;
+  --oob-muted: #5E5D59;
+  --oob-rule: #111111;
+  --oob-hairline: rgba(17, 17, 17, 0.16);
+  --oob-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 /* ---------------------------------------------------------------- page */
-.stApp {
-  background:
-    radial-gradient(42rem 42rem at 100% -8%, rgba(178, 15, 182, 0.26), transparent 62%),
-    radial-gradient(38rem 38rem at -12% 28%, rgba(59, 71, 214, 0.26), transparent 62%),
-    radial-gradient(34rem 34rem at 90% 78%, rgba(19, 167, 163, 0.18), transparent 62%),
-    var(--oob-bg);
-  background-attachment: fixed;
-  color: var(--oob-text);
-}
+.stApp { background: var(--oob-paper); color: var(--oob-black); }
 [data-testid="stHeader"] { background: transparent; }
-.block-container { padding-top: 2.2rem; padding-bottom: 4rem; max-width: 760px; }
+.block-container { padding-top: 2.4rem; padding-bottom: 3rem; max-width: 760px; }
 .stApp *:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded) {
   font-family: var(--oob-font);
 }
-.stApp h1, .stApp h2, .stApp h3,
-.stApp .oob-step-num, .stApp .oob-step-title, .stApp .oob-results-title, .stApp .oob-rank,
-.stApp .oob-cover, .stApp .oob-name {
-  font-family: var(--oob-display); letter-spacing: -0.03em;
-}
+.stApp p, .stApp li, .stApp span, .stApp label, .stApp input { font-weight: 500; }
 p, li { line-height: 1.5; }
 
-/* ---------------------------------------------------------------- hero: the logo */
-.oob-hero { position: relative; text-align: center; margin: 0.4rem 0 0.4rem;
-             container-type: inline-size; }
-/* the logo is wider than the content below it: up to 920 px, centered on the column, never
-   wider than the screen minus a 16 px gutter on each side */
-.oob-logo { display: block; position: relative; left: 50%; transform: translateX(-50%);
-            width: min(920px, calc(100vw - 32px)); max-width: none; height: auto;
-            overflow: visible; }
-.stApp .oob-logo text { font-family: "Montserrat", "Arial Black", sans-serif !important;
-                        font-weight: 900; }
-/* the tagline sits under the logo on one line, in the logo's colors, sized on the logo's
-   width; on phones one line would need ~7 px text, so there it wraps */
+/* ---------------------------------------------------------------- header: the logo */
+.oob-hero { margin: 0 0 0.4rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--oob-rule); }
+.oob-logo { display: block; width: min(420px, 100%); height: auto; overflow: visible; }
+.stApp .oob-logo text { font-family: "Inter", sans-serif !important; font-weight: 800; }
 .stApp .oob-hero p.oob-tagline {
-  margin: 0.2rem 0 0; white-space: nowrap; text-align: center; line-height: 1.3;
-  color: var(--oob-text); font-weight: 600;
-  /* Streamlit sizes markdown paragraphs too: hence the specific selector */
-  font-size: 0.85rem; font-size: 1.9cqi !important;  /* ~95% of the logo */
+  margin: 0.9rem 0 0; color: var(--oob-black); font-size: 1rem !important; line-height: 1.4;
 }
-.stApp .oob-hero p.oob-tagline b { color: #fff; font-weight: 800; }
-@media (max-width: 640px) {
-  .stApp .oob-hero p.oob-tagline { white-space: normal; font-size: 1.05rem !important; }
-}
+.stApp .oob-hero p.oob-tagline b { font-weight: 800; }
 
-/* ---------------------------------------------------------------- steps */
-.oob-step { display: flex; align-items: baseline; gap: 0.6rem; margin: 2.2rem 0 0.8rem;
-            font-size: clamp(1.55rem, 6vw, 2.4rem); line-height: 1.05; }
-.oob-step-num {
-  font-family: var(--oob-display); font-weight: 900; font-size: 1em; flex: 0 0 auto;
-  letter-spacing: -0.05em; background: var(--oob-gradient);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.oob-step-title { font-family: var(--oob-display); font-weight: 800; font-size: 1em;
-                  letter-spacing: -0.035em; }
+/* ---------------------------------------------------------------- titles */
+.oob-step { display: flex; align-items: baseline; gap: 0.45rem; margin: 2.2rem 0 0.9rem;
+            font-size: clamp(1.4rem, 4.6vw, 1.75rem); line-height: 1.1; }
+.oob-step-num, .oob-step-title { font-weight: 800 !important; letter-spacing: -0.045em; }
+.oob-step-num { color: var(--oob-red); flex: 0 0 auto; }
+.oob-step-title { color: var(--oob-black); }
 
-/* ---------------------------------------------------------------- inputs */
+/* ---------------------------------------------------------------- search field: a rule
+   (Streamlit 1.67 DOM: stTextInput > div > stTextInputRootElement > input) */
+[data-testid="stTextInputRootElement"] {
+  background: transparent !important; border: none !important; border-radius: 0 !important;
+  border-bottom: 2px solid var(--oob-black) !important; box-shadow: none !important;
+}
 [data-testid="stTextInput"] input {
-  background: var(--oob-glass-strong); border-radius: 14px; padding: 0.8rem 1rem;
-  font-size: 1.02rem; color: var(--oob-text);
+  background: transparent !important; padding: 0.55rem 0 !important; font-size: 1.02rem;
+  color: var(--oob-black); caret-color: var(--oob-black);
 }
-[data-testid="stTextInput"] div[data-baseweb="input"] {
-  border-radius: 14px; border: 1px solid var(--oob-line); background: transparent;
-}
+[data-testid="stTextInput"] input::placeholder { color: var(--oob-muted); opacity: 1; }
 
-/* radio groups as glass cards (Streamlit 1.67 DOM: group > option wrapper > label + caption) */
+/* ---------------------------------------------------------------- options: a grid of cells
+   (Streamlit 1.67 DOM: group > option wrapper > label + caption) */
+.stElementContainer:has([data-testid="stRadio"]), [data-testid="stRadio"],
+[data-testid="stRadioGroup"] { width: 100% !important; }
 [data-testid="stRadioGroup"] {
-  display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
-  align-items: stretch !important;  /* every card as tall as the tallest of its row */
+  display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
+  align-items: stretch !important; border: 1px solid var(--oob-rule);
 }
 [data-testid="stRadioGroup"] > div {
   /* no explicit height: a percentage height would switch off the grid's stretching */
   box-sizing: border-box; align-self: stretch !important; height: auto !important;
-  min-height: 4.9rem;  /* the same size in both questions */
-  position: relative; margin: 0; padding: 0.85rem 1rem 0.9rem; border-radius: 18px;
-  background: var(--oob-glass); border: 1px solid var(--oob-line);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  position: relative; margin: 0; padding: 0.85rem 1rem 0.9rem; border-radius: 0;
+  background: var(--oob-white); border-left: 1px solid var(--oob-rule);
 }
-[data-testid="stRadioGroup"] > div:hover { transform: translateY(-2px);
-                                           border-color: rgba(255, 255, 255, 0.3); }
-[data-testid="stRadioGroup"] > div[data-selected="true"] {
-  background: linear-gradient(140deg, rgba(54,233,255,0.14), rgba(192,50,214,0.26));
-  border-color: var(--oob-cyan);
-  box-shadow: 0 0 24px rgba(54, 233, 255, 0.22);
+[data-testid="stRadioGroup"] > div:first-child { border-left: none; }
+[data-testid="stRadioGroup"] > div:hover { background: #F7F6F2; }
+[data-testid="stRadioGroup"] > div[data-selected="true"] { background: var(--oob-black); }
+[data-testid="stRadioGroup"] > div[data-selected="true"] p { color: var(--oob-white) !important; }
+[data-testid="stRadioGroup"] > div[data-selected="true"] [data-testid="stRadioCaption"] p {
+  color: #CFCDC7 !important;
 }
-/* the whole card is clickable: stretch the label over it, hide the round dot */
+/* the active choice gets the red dot */
+[data-testid="stRadioGroup"] > div[data-selected="true"] [data-testid="stRadioOption"] p::after {
+  content: ""; display: inline-block; width: 0.6em; height: 0.6em; margin-left: 0.4em;
+  border-radius: 50%; background: var(--oob-red); vertical-align: 0.02em;
+}
+/* the whole cell is clickable: stretch the label over it, hide the round radio */
 [data-testid="stRadioOption"]::after { content: ""; position: absolute; inset: 0; }
 [data-testid="stRadioOption"] > div > div:first-child { display: none; }
-[data-testid="stRadioOption"] p { font-weight: 800; font-size: 1.05rem;
-                                  font-family: var(--oob-display); letter-spacing: -0.02em; }
-[data-testid="stRadioCaption"] { margin: 0.15rem 0 0 !important; padding: 0 !important; }
-[data-testid="stRadioCaption"] p { color: var(--oob-muted); font-size: 0.85rem; }
-.stElementContainer:has([data-testid="stRadio"]), [data-testid="stRadio"],
-[data-testid="stRadioGroup"] { width: 100% !important; }
+[data-testid="stRadioOption"] p { font-weight: 800 !important; font-size: 1.02rem;
+                                  letter-spacing: -0.02em; color: var(--oob-black); }
+[data-testid="stRadioCaption"] { margin: 0.2rem 0 0 !important; padding: 0 !important; }
+[data-testid="stRadioCaption"] p { color: var(--oob-muted); font-size: 0.86rem; }
 @media (max-width: 560px) {
-  [data-testid="stRadioGroup"] { grid-template-columns: 1fr; gap: 8px; }
-  [data-testid="stRadioGroup"] > div { padding: 0.7rem 0.95rem; }
+  [data-testid="stRadioGroup"] { grid-template-columns: 1fr; }
+  [data-testid="stRadioGroup"] > div { border-left: none; border-top: 1px solid var(--oob-rule); }
+  [data-testid="stRadioGroup"] > div:first-child { border-top: none; }
 }
 
-/* ---------------------------------------------------------------- buttons */
+/* ---------------------------------------------------------------- buttons: square, ruled */
 .stButton button, .stLinkButton a {
-  /* rounded rectangles, not pills: browsers ignore clicks on the corners a large radius
-     cuts away, so the whole visible button stays clickable */
-  border-radius: 14px; border: 1px solid var(--oob-line); background: var(--oob-glass);
-  color: var(--oob-text); font-weight: 600; transition: transform 0.12s ease;
+  border-radius: 0; border: 1px solid var(--oob-rule); background: var(--oob-white);
+  color: var(--oob-black); font-weight: 600; box-shadow: none;
 }
+.stButton button p, .stLinkButton a p { font-weight: 600; }
 .stButton button:hover, .stLinkButton a:hover {
-  border-color: rgba(255, 255, 255, 0.4); color: #fff; transform: translateY(-1px);
+  background: var(--oob-black); color: var(--oob-white); border-color: var(--oob-black);
 }
+.stButton button:hover p, .stLinkButton a:hover p { color: var(--oob-white); }
 .stButton button[kind="primary"], [data-testid="stBaseButton-primary"] {
-  background: var(--oob-button); border: none; color: #fff; font-weight: 800;
-  box-shadow: 0 0 28px rgba(54, 233, 255, 0.30), 0 10px 30px rgba(192, 50, 214, 0.30);
+  background: var(--oob-black); border-color: var(--oob-black); color: var(--oob-white);
 }
-.stButton button:disabled { opacity: 0.45; box-shadow: none; }
+.stButton button[kind="primary"] p { color: var(--oob-white); font-weight: 800; }
+.stButton button[kind="primary"]:hover { background: #2A2A2A; }
+.stButton button:disabled { background: transparent; color: var(--oob-muted);
+                            border-color: var(--oob-hairline); }
+.stButton button:disabled p { color: var(--oob-muted); }
 .st-key-go { width: 100% !important; }
-.st-key-go button { width: 100%; padding: 0.95rem 1rem; }
-.st-key-go button p { font-size: 1.1rem; font-weight: 800; }
+.st-key-go button { width: 100%; padding: 0.9rem 1rem; }
+.st-key-go button p { font-size: 1.05rem; }
 
-/* search results: a list of rows */
+/* search results: rows separated by hairlines */
 [class*="st-key-add"] { width: 100% !important; }
 [class*="st-key-add"] button {
-  width: 100%; justify-content: flex-start; text-align: left; border-radius: 14px;
-  padding: 0.55rem 0.9rem; background: transparent; border-color: transparent;
-  border-bottom: 1px solid var(--oob-line); border-radius: 0;
+  width: 100%; justify-content: flex-start; text-align: left; padding: 0.55rem 0;
+  background: transparent; border: none; border-bottom: 1px solid var(--oob-hairline);
 }
-[class*="st-key-add"] button:hover { background: var(--oob-glass); border-radius: 14px; }
+[class*="st-key-add"] button:hover { background: transparent; color: var(--oob-black); }
+[class*="st-key-add"] button:hover p { text-decoration: underline; text-underline-offset: 3px; }
 [class*="st-key-add"] button > div { justify-content: flex-start; width: 100%; }
-[class*="st-key-add"] button p { text-align: left; }
-
-/* chosen artists: gradient pills */
-[class*="st-key-rm"] button {
-  background: linear-gradient(120deg, rgba(123,77,255,0.35), rgba(240,91,232,0.30));
-  border-color: rgba(255, 255, 255, 0.25);
-}
+[class*="st-key-add"] button p { text-align: left; color: var(--oob-black); }
 
 /* every control is clickable over its whole surface, text included: a hand cursor and no
    text selection (dragging a little while clicking used to select words instead) */
@@ -191,43 +153,39 @@ p, li { line-height: 1.5; }
 }
 
 /* ---------------------------------------------------------------- results */
-.oob-results-title {
-  font-family: var(--oob-display); font-weight: 900; letter-spacing: -0.05em;
-  font-size: clamp(2.3rem, 9vw, 3.6rem); line-height: 1; margin: 0.6rem 0 0.8rem;
-  background: var(--oob-gradient); -webkit-background-clip: text; background-clip: text;
-  color: transparent;
-}
+.oob-results-title { font-weight: 800; letter-spacing: -0.045em; line-height: 1;
+                     font-size: clamp(2.2rem, 8vw, 3.2rem); margin: 0.6rem 0 0.9rem;
+                     color: var(--oob-black); }
 .oob-chip {
-  display: inline-block; padding: 0.25rem 0.75rem; margin: 0 0.35rem 0.4rem 0;
-  border-radius: 999px; background: var(--oob-glass-strong); border: 1px solid var(--oob-line);
-  font-size: 0.88rem; font-weight: 600;
+  display: inline-block; padding: 0.2rem 0.6rem; margin: 0 0.35rem 0.4rem 0;
+  border: 1px solid var(--oob-rule); background: var(--oob-white);
+  font-size: 0.86rem; font-weight: 600; color: var(--oob-black);
 }
 .oob-muted { color: var(--oob-muted); font-size: 0.92rem; }
-[data-testid="stVerticalBlockBorderWrapper"]:has(.oob-card-head) {
-  border-radius: 24px; border: 1px solid var(--oob-line) !important;
-  background: var(--oob-glass); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-  padding: 0.35rem 0.4rem; margin-bottom: 0.4rem;
+/* artist cards: the bordered block is the stVerticalBlock holding the card head */
+[data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card-head) {
+  border-radius: 0 !important; border: 1px solid var(--oob-rule) !important;
+  background: var(--oob-white); padding: 0.35rem 0.4rem; margin-bottom: 0.5rem;
 }
-.oob-card-head { display: flex; align-items: center; gap: 0.95rem; margin-bottom: 0.7rem; }
-.oob-rank {
-  font-family: var(--oob-display); font-weight: 900; font-size: 1.9rem; letter-spacing: -0.05em;
-  min-width: 2.4rem; color: rgba(255, 255, 255, 0.35); flex: 0 0 auto; white-space: nowrap;
-}
+.oob-card-head { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.7rem; }
+.oob-rank { font-weight: 800; font-size: 1.6rem; letter-spacing: -0.045em; min-width: 1.6rem;
+            color: var(--oob-black); flex: 0 0 auto; white-space: nowrap; }
 .oob-cover {
-  flex: 0 0 auto; width: 64px; height: 64px; border-radius: 14px;
-  display: flex; align-items: center; justify-content: center;
-  font-family: var(--oob-display); font-weight: 900; font-size: 1.45rem; color: #fff;
-  letter-spacing: -0.03em; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  flex: 0 0 auto; width: 56px; height: 56px; display: flex; align-items: center;
+  justify-content: center; background: var(--oob-black); color: var(--oob-white);
+  font-weight: 800; font-size: 1.25rem; letter-spacing: -0.04em;
 }
-.oob-name { font-family: var(--oob-display); font-weight: 800; font-size: 1.3rem;
-            letter-spacing: -0.02em; line-height: 1.15; }
+.oob-name { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.03em; line-height: 1.15;
+            color: var(--oob-black); }
 .oob-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem;
-            margin: 0.9rem 0 0.2rem; font-size: 0.9rem; }
+            margin: 0.8rem 0 0.2rem; font-size: 0.88rem; }
 .oob-path .oob-chip { margin: 0; }
 .oob-path .oob-arrow { color: var(--oob-muted); }
-.oob-path .oob-chip.oob-here { background: var(--oob-cyan); border: none; color: #0B0B10; }
+.oob-path .oob-chip.oob-here { background: var(--oob-black); color: var(--oob-white); }
 .oob-why { color: var(--oob-muted); font-size: 0.9rem; margin: 0.35rem 0 0.6rem; }
-.oob-footer { color: var(--oob-muted); font-size: 0.8rem; margin-top: 2rem; }
+.oob-footer { color: var(--oob-muted); font-size: 0.8rem; margin-top: 2.4rem;
+              padding-top: 0.7rem; border-top: 1px solid var(--oob-rule); }
+
 /* phones: Streamlit stacks columns one per row; keep buttons two per row instead */
 @media (max-width: 640px) {
   [data-testid="stHorizontalBlock"] {
@@ -241,51 +199,34 @@ p, li { line-height: 1.5; }
   .stButton button p, .stLinkButton a p { font-size: 0.9rem; }
 }
 @media (max-width: 480px) {
-  .oob-rank { min-width: 1.8rem; font-size: 1.5rem; }
-  .oob-cover { width: 52px; height: 52px; font-size: 1.2rem; }
+  .oob-rank { min-width: 1.3rem; font-size: 1.35rem; }
+  .oob-cover { width: 46px; height: 46px; font-size: 1.05rem; }
 }
 </style>
 """
 
 
-def logo() -> str:
-    """The logo as inline SVG, on one line: a soap bubble is the "O" (colored rim fading to a
-    dark center, teal glow, white highlights), then "ut of the" in solid cyan and "bubble" as
-    a pink outline, in heavy wide geometric letters (Montserrat Black stretched with
-    ``textLength``, which also keeps the layout identical before the web font loads)."""
-    cx, cy, r = 344, 163, 85
-    words = (
-        "<text x='438' y='198' textLength='474' lengthAdjust='spacingAndGlyphs' "
-        "font-size='100' fill='#36E9FF'>ut of the</text>"
-        "<text x='926' y='198' textLength='380' lengthAdjust='spacingAndGlyphs' "
-        "font-size='100' fill='none' stroke='#F05BE8' stroke-width='2.6'>bubble</text>"
-    )
+def symbol_svg(ring: str = BLACK, size: int | None = None) -> str:
+    """The symbol alone: a ring with the red dot that has left it (icon, favicon)."""
+    dims = f" width='{size}' height='{size}'" if size else ""
     return (
-        "<svg class='oob-logo' viewBox='225 55 1105 220' aria-hidden='true' focusable='false'>"
-        "<defs>"
-        "<linearGradient id='oob-rim' x1='0.1' y1='0.1' x2='0.55' y2='1'>"
-        "<stop offset='0%' stop-color='#B20FB6'/><stop offset='45%' stop-color='#5B2FD8'/>"
-        "<stop offset='70%' stop-color='#3B47D6'/><stop offset='100%' stop-color='#13A7A3'/>"
-        "</linearGradient>"
-        "<radialGradient id='oob-core' cx='50%' cy='50%' r='50%'>"
-        "<stop offset='0%' stop-color='#12121C' stop-opacity='0.97'/>"
-        "<stop offset='66%' stop-color='#14101E' stop-opacity='0.88'/>"
-        "<stop offset='100%' stop-color='#14101E' stop-opacity='0'/></radialGradient>"
-        "<filter id='oob-blur-l' x='-60%' y='-60%' width='220%' height='220%'>"
-        "<feGaussianBlur stdDeviation='16'/></filter>"
-        "<filter id='oob-blur-s' x='-80%' y='-80%' width='260%' height='260%'>"
-        "<feGaussianBlur stdDeviation='3'/></filter></defs>"
-        # the bubble, i.e. the O: teal glow, colored rim fading to a dark center, thin edge
-        f"<circle cx='{cx}' cy='{cy}' r='{r + 6}' fill='#13A7A3' opacity='0.35' "
-        "filter='url(#oob-blur-l)'/>"
-        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='url(#oob-rim)'/>"
-        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='url(#oob-core)'/>"
-        f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='none' stroke='#ffffff' "
-        "stroke-opacity='0.25' stroke-width='1.2'/>"
-        "<circle cx='313' cy='125' r='11' fill='#fff' opacity='0.95' filter='url(#oob-blur-s)'/>"
-        "<circle cx='336' cy='117' r='3.5' fill='#fff' opacity='0.6'/>"
-        "<circle cx='381' cy='204' r='7' fill='#fff' opacity='0.4' filter='url(#oob-blur-s)'/>"
-        f"{words}</svg>"
+        f"<svg viewBox='0 0 100 100'{dims} xmlns='http://www.w3.org/2000/svg'>"
+        f"<circle cx='44' cy='56' r='34' fill='none' stroke='{ring}' stroke-width='4.5'/>"
+        f"<circle cx='71' cy='31' r='15' fill='{RED}'/></svg>"
+    )
+
+
+def logo() -> str:
+    """The horizontal logo (site header) as inline SVG: the ring with the red dot that has
+    left it, then "Out of the bubble" in Inter ExtraBold, tight tracking. ``textLength`` keeps
+    the layout identical even before the web font loads."""
+    return (
+        "<svg class='oob-logo' viewBox='0 8 432 84' aria-hidden='true' focusable='false'>"
+        f"<circle cx='40' cy='52' r='34' fill='none' stroke='{BLACK}' stroke-width='3.4'/>"
+        f"<circle cx='67' cy='27' r='14.5' fill='{RED}'/>"
+        f"<text x='94' y='67.5' font-size='44' fill='{BLACK}' textLength='334' "
+        "lengthAdjust='spacingAndGlyphs' letter-spacing='-2'>Out of the bubble</text>"
+        "</svg>"
     )
 
 
@@ -296,7 +237,7 @@ TAGLINE = (
 
 
 def bubble_title() -> str:
-    """Hero: the logo (announced to screen readers as a heading) and the tagline under it."""
+    """Header: the logo (announced to screen readers as a heading), the tagline, a rule."""
     return (
         "<div class='oob-hero'><div role='heading' aria-level='1' "
         f"aria-label='Out of the bubble'>{logo()}</div>"
@@ -319,12 +260,8 @@ def initials(name: str) -> str:
 
 
 def cover(artist_id: int, name: str) -> str:
-    start, end = COVER_GRADIENTS[artist_id % len(COVER_GRADIENTS)]
-    return (
-        f"<div class='oob-cover' aria-hidden='true' "
-        f"style='background: linear-gradient(135deg, {start}, {end})'>"
-        f"{escape(initials(name))}</div>"
-    )
+    """A black square with the artist's initials (no color: red is kept for the dot)."""
+    return f"<div class='oob-cover' aria-hidden='true'>{escape(initials(name))}</div>"
 
 
 def card_head(rank: int | None, artist_id: int, name: str, meta: str) -> str:
@@ -337,7 +274,7 @@ def card_head(rank: int | None, artist_id: int, name: str, meta: str) -> str:
 
 
 def bridge_path(names: list[str]) -> str:
-    """Seed -> intermediate(s) -> suggestion as chips; the last one is highlighted."""
+    """Seed -> intermediate(s) -> suggestion as ruled chips; the last one is filled black."""
     chips = [
         f"<span class='oob-chip{' oob-here' if i == len(names) - 1 else ''}'>{escape(n)}</span>"
         for i, n in enumerate(names)

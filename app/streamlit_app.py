@@ -321,7 +321,11 @@ def screen_results(data: ServingData) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Out of the Bubble", page_icon="🫧", layout="centered")
+    st.set_page_config(
+        page_title="Out of the Bubble",
+        page_icon=str(Path(__file__).parent / "assets" / "favicon.png"),  # the symbol
+        layout="centered",
+    )
     st.markdown(theme.CSS, unsafe_allow_html=True)
     init_state()
     data = load_data()

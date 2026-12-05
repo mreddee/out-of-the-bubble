@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Out of the bubble — logo: a soap bubble is the O" width="680">
+  <img src="docs/logo.png" alt="Out of the bubble — logo: a ring and the red dot that has left it" width="560">
 </p>
 
 # Out of the Bubble
