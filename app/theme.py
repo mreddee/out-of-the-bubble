@@ -250,10 +250,12 @@ p, li { line-height: 1.5; }
 [class*="st-key-more"] button:hover p { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {
   .oob-card-top, .oob-why-band { padding-left: 1rem; padding-right: 1rem; }
+  /* phones: the listen block spans the card from the left to the right margin */
+  .oob-listen { width: 100%; }
   .oob-cover { width: 60px; height: 60px; font-size: 1.25rem; }
   /* feedback row on phones: 👍 👎 "Already knew it" on one line, "More like this" below */
   [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
-    [data-testid="stHorizontalBlock"] { padding: 1rem; }
+    [data-testid="stHorizontalBlock"] { padding: 1rem !important; }  /* same left margin */
   [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
     [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
     flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
