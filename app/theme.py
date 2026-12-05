@@ -104,7 +104,10 @@ p, li { line-height: 1.5; }
 [data-testid="stRadioOption"] > div > div:first-child { display: none; }
 [data-testid="stRadioOption"] p { font-weight: 800 !important; font-size: 1.02rem;
                                   letter-spacing: -0.02em; color: var(--oob-black); }
-[data-testid="stRadioCaption"] { margin: 0.2rem 0 0 !important; padding: 0 !important; }
+/* the caption sits outside the label and above the stretched click area: let clicks pass
+   through it, or the lower half of every cell would not respond */
+[data-testid="stRadioCaption"] { margin: 0.2rem 0 0 !important; padding: 0 !important;
+                                 pointer-events: none; }
 [data-testid="stRadioCaption"] p { color: var(--oob-muted); font-size: 0.86rem; }
 @media (max-width: 560px) {
   [data-testid="stRadioGroup"] { grid-template-columns: 1fr; }
