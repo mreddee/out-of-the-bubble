@@ -260,7 +260,7 @@ Decisione dell'utente (08/12/2026): **niente programmazione**. Circa una volta a
 - **Controlli:** `quality.py` (copertura MBID 80–90%, quota bot ≤ 5%, utenti / coppie / suggeribili / vicini entro ±25% dall'ultimo snapshot riuscito, tabella `out_of_the_bubble_ml.refresh_metrics`); `publish_hf.smoke_test()` prima di caricare (ricerche e 8 consigli da tutti gli artisti per tre gruppi fissi). La pubblicazione scrive `snapshot.json`; per le versioni precedenti `discover` legge lo snapshot dalla scheda del dataset.
 - **App:** ogni 6 ore controlla il commit del dataset su Hugging Face; se è cambiato libera la memoria e ricarica (niente Reboot).
 - **Segreti GitHub da aggiungere prima della prima esecuzione:** `DATABRICKS_HOST`, `DATABRICKS_TOKEN` (PAT; revocato dopo 90 giorni senza uso, massimo 730 giorni), `HF_TOKEN` (scrittura); variabile `HF_DATASET_REPO`.
-- **Bloccante al 08/12/2026:** la creazione di qualunque Job Databricks risponde "Organization … has been cancelled or is not active yet" (accesso, warehouse e Volume funzionano). Da verificare nell'interfaccia di Databricks prima della prima esecuzione; il `deploy` va rifatto dopo.
+- **Job creato** (08/12/2026, id 1014168332568442) dopo un errore temporaneo dell'account ("Organization … not active yet") che bloccava la creazione dei Job. Mai eseguito: la prima esecuzione verificherà anche il task dbt.
 
 **Dopo l'MVP:** email mensile (Resend, piano gratuito), gestione preferenze, pagina pubblica dei KPI, upload dell'export Spotify, eventuale frontend dedicato (FastAPI + frontend).
 

@@ -309,7 +309,7 @@ gh workflow run refresh.yml -f max_files=3 -f stop_after=extract   # a small tes
 | 3 · Model & evaluation | step 8 | ✅ |
 | 4 · Serving & MVP app | steps 9–12, shared-credits filter, search, visual identity, per-seed quotas | ✅ |
 | 5 · Closed loop | Last.fm / ListenBrainz username, exclude known artists, control group, did the discovery last after 4 weeks? | postponed |
-| 6 · Data refresh | one workflow from the new dump to the app, with a quality gate — started by hand, no schedule | ready, first run pending |
+| 6 · Data refresh | one workflow from the new dump to the app, with a quality gate — started by hand, no schedule | ready (Databricks job deployed), first run pending |
 
 ## Data & licences
 
