@@ -1,8 +1,9 @@
 """Run a PySpark script from ``pipelines/`` as a one-off serverless job on Databricks.
 
 Uploads the script to the workspace (``/Workspace/Users/<me>/out_of_the_bubble/pipelines/``),
-submits a one-time run on serverless compute, waits for it and prints the result. Phase 6 will
-replace this with a scheduled Databricks Job; this is the manual equivalent.
+submits a one-time run on serverless compute, waits for it and prints the result. Handy for
+running one step by hand; the data refresh uses the ``oob-refresh`` job
+(``jobs/databricks_job.py``).
 
 Usage::
 

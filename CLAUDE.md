@@ -237,13 +237,9 @@ Parquet su Hugging Face, `recommend()` testata, app Streamlit con le schermate 1
   - Artisti-ponte: in `sideways`/`far` l'artista intermedio è escluso di proposito (è più vicino, appartiene a `near`). L'app lo spiega sopra i risultati e mostra in fondo, in "Stepping stones in your tier", gli intermediari della fascia scelta che non sono tra i consigliati (`stepping_stones()`).
   - Le risposte (distanza, fascia) sono salvate in `st.session_state.answers`: Streamlit dimentica il valore dei widget non mostrati, e tornando alle domande ricomparivano i valori predefiniti.
   - Pulsanti a rettangolo arrotondato (14 px) invece che a pillola: il browser ignora i clic negli angoli tagliati da un raggio grande.
-- **Ancora aperto:** campo facoltativo per lo username, rimandato alla Fase 5.
+- **Ancora aperto:** campo facoltativo per lo username, rimandato ai prossimi passi (ciclo chiuso).
 
-**Fase 5 — Ciclo chiuso**
-Lettura della cronologia ListenBrainz/Last.fm, esclusione degli artisti noti, gruppo di controllo, script degli esiti a 4 settimane, schermata 3.
-✅ *Fatto quando:* il tasso di scoperta riuscita è calcolabile.
-
-**Fase 6 — Aggiornamento dei dati, su richiesta**
+**Fase 5 — Aggiornamento dei dati, su richiesta**
 Decisione dell'utente (08/12/2026): **niente programmazione**. Circa una volta al mese l'utente riapre la chat e chiede di verificare se c'è un dump nuovo e, solo se lo chiede, di avviare l'aggiornamento. Non avviare mai il workflow né il Job Databricks di propria iniziativa.
 ✅ *Fatto quando:* un nuovo dump arriva all'app con un solo avvio manuale. **Pronto, prima esecuzione da fare.**
 
@@ -262,7 +258,11 @@ Decisione dell'utente (08/12/2026): **niente programmazione**. Circa una volta a
 - **Segreti GitHub da aggiungere prima della prima esecuzione:** `DATABRICKS_HOST`, `DATABRICKS_TOKEN` (PAT; revocato dopo 90 giorni senza uso, massimo 730 giorni), `HF_TOKEN` (scrittura); variabile `HF_DATASET_REPO`.
 - **Job creato** (08/12/2026, id 1014168332568442) dopo un errore temporaneo dell'account ("Organization … not active yet") che bloccava la creazione dei Job. Mai eseguito: la prima esecuzione verificherà anche il task dbt.
 
-**Dopo l'MVP:** email mensile (Resend, piano gratuito), gestione preferenze, pagina pubblica dei KPI, upload dell'export Spotify, eventuale frontend dedicato (FastAPI + frontend).
+**Prossimi passi** (come nel README, sezione "Next steps"):
+- **Ciclo chiuso:** lettura della cronologia ListenBrainz/Last.fm con username facoltativo, esclusione degli artisti noti, script degli esiti a 4 settimane, schermata 3 (imbuto provato → adottato → ancora ascoltato). *Fatto quando:* il tasso di scoperta riuscita è calcolabile.
+- **Uplift causale:** gruppo di controllo di candidati validi non mostrati.
+- **Similarità migliori:** conteggio nell'estrattore degli artisti accreditati insieme sullo stesso ascolto; embedding di ALS per la MMR.
+- **Dopo:** email mensile (Resend, piano gratuito), gestione preferenze, pagina pubblica dei KPI, upload dell'export Spotify, eventuale frontend dedicato (FastAPI + frontend).
 
 ---
 
