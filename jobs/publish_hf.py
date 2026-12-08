@@ -234,7 +234,9 @@ def publish(snapshot: str, data_dir: Path, dry_run: bool, dump: str = "") -> Non
         log.info("Dry run: nothing uploaded. Card written to %s", card)
         return
     api = HfApi(token=os.environ["HF_TOKEN"])
-    api.create_repo(repo, repo_type="dataset", private=False, exist_ok=True)
+    # A token scoped to this one dataset may not create repos: only create it when missing.
+    if not api.repo_exists(repo, repo_type="dataset"):
+        api.create_repo(repo, repo_type="dataset", private=False)
     api.upload_folder(
         repo_id=repo,
         repo_type="dataset",
