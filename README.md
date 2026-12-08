@@ -8,7 +8,7 @@
 
 **Try it:** [out-of-the-bubble.streamlit.app](https://out-of-the-bubble.streamlit.app) ·
 **Data:** [Hugging Face dataset](https://huggingface.co/datasets/Eddeee/out-of-the-bubble-data) ·
-**Status:** MVP online — phases 0–4 done, data refresh ready (run on demand), phase 5 postponed
+**Status:** MVP online — phases 0–5 done; the data refresh is ready and runs on demand
 
 Out of the Bubble suggests **8 lesser-known artists** starting from 3–5 artists you love, learning
 from the real listening of tens of thousands of people — and shows, for every suggestion, the
@@ -308,8 +308,21 @@ gh workflow run refresh.yml -f max_files=3 -f stop_after=extract   # a small tes
 | 2 · Databricks + dbt | steps 6–7 | ✅ |
 | 3 · Model & evaluation | step 8 | ✅ |
 | 4 · Serving & MVP app | steps 9–12, shared-credits filter, search, visual identity, per-seed quotas | ✅ |
-| 5 · Closed loop | Last.fm / ListenBrainz username, exclude known artists, control group, did the discovery last after 4 weeks? | postponed |
-| 6 · Data refresh | one workflow from the new dump to the app, with a quality gate — started by hand, no schedule | ready (Databricks job deployed), first run pending |
+| 5 · Data refresh | one workflow from the new dump to the app, with a quality gate — started by hand, no schedule | ✅ ready (job deployed, secrets set), first run pending |
+
+## Next steps
+
+- **Closed loop.** An optional Last.fm or ListenBrainz username to leave out the artists you
+  already know, and, four weeks later, a recap of what happened to the suggestions: *tried*
+  (at least one listen) → *adopted* (listened on 2–3 different days) → *still listened*. This
+  gives the product's north star: the share of suggestions still played after 4 weeks.
+- **Causal uplift.** For users with a linked history, keep a few valid candidates hidden (a
+  control group) and compare how often they are adopted spontaneously with the shown ones.
+- **Better similarities.** Count co-credited artists in the extractor (guests on one record,
+  shared soundtracks are not in MusicBrainz relationships) and use the ALS embeddings for
+  diversification.
+- **After that:** a monthly email with new suggestions, a preferences page, a public KPI page,
+  and importing the Spotify GDPR export.
 
 ## Data & licences
 
