@@ -243,9 +243,24 @@ Parquet su Hugging Face, `recommend()` testata, app Streamlit con le schermate 1
 Lettura della cronologia ListenBrainz/Last.fm, esclusione degli artisti noti, gruppo di controllo, script degli esiti a 4 settimane, schermata 3.
 ✅ *Fatto quando:* il tasso di scoperta riuscita è calcolabile.
 
-**Fase 6 — Automazione**
-Databricks Jobs + GitHub Actions ogni 2 settimane.
-✅ *Fatto quando:* un nuovo dump aggiorna l'app senza interventi manuali.
+**Fase 6 — Aggiornamento dei dati, su richiesta**
+Decisione dell'utente (08/12/2026): **niente programmazione**. Circa una volta al mese l'utente riapre la chat e chiede di verificare se c'è un dump nuovo e, solo se lo chiede, di avviare l'aggiornamento. Non avviare mai il workflow né il Job Databricks di propria iniziativa.
+✅ *Fatto quando:* un nuovo dump arriva all'app con un solo avvio manuale. **Pronto, prima esecuzione da fare.**
+
+*Come si usa:*
+- Verificare: `uv run --env-file .env --extra pipeline --extra app python -m jobs.refresh discover` (stampa il dump più recente completo, lo snapshot pubblicato e `new: true/false`; nessun effetto).
+- Avviare (solo su richiesta): `gh workflow run refresh.yml` (prova: `-f max_files=3 -f stop_after=extract`; rifare un dump già pubblicato: `-f force=true`). Seguire con `gh run watch`.
+- Il workflow `.github/workflows/refresh.yml` ha solo `workflow_dispatch`: discover → plan → extract (4 job paralleli) + mb → merge → Job Databricks `oob-refresh` → publish; se fallisce apre una issue.
+
+*Dettagli e decisioni:*
+- **Niente aggiornamento incrementale:** tra i dump del 1° e del 15/11/2026 lo stesso file contiene righe diverse (es. `40.parquet`: 1.438.452 vs 1.449.726), quindi i parziali non si riusano: ogni volta si rileggono i 24 mesi (~70 GB) divisi su 4 job (limite di 6 ore per job). I parziali sono nel Volume privato (`landing/<snapshot>/partials/`), il `.json` di ogni file è scritto per ultimo: un job interrotto riprende saltando i file fatti.
+- **Server dei dump:** circa 1 richiesta al secondo (misurato), quindi l'indice di un dump richiede ~1 ora; `RangeClient` usa una connessione persistente.
+- **Dump completo:** c'è il file `.tar.sha256` (scritto per ultimo). Le date reali variano: il dump del 15/11 è uscito il 19/11; l'8/12 quello del 1/12 non c'era ancora.
+- **Job Databricks** `oob-refresh` (`jobs/databricks_job.py deploy|run`): bronze → `dbt build` (task dbt sul SQL warehouse unico, progetto copiato nel workspace) → `neighbors_pmi --full` → export → `pipelines/quality.py`. Nessun trigger. `run --from <task>` riparte da un passaggio.
+- **Controlli:** `quality.py` (copertura MBID 80–90%, quota bot ≤ 5%, utenti / coppie / suggeribili / vicini entro ±25% dall'ultimo snapshot riuscito, tabella `out_of_the_bubble_ml.refresh_metrics`); `publish_hf.smoke_test()` prima di caricare (ricerche e 8 consigli da tutti gli artisti per tre gruppi fissi). La pubblicazione scrive `snapshot.json`; per le versioni precedenti `discover` legge lo snapshot dalla scheda del dataset.
+- **App:** ogni 6 ore controlla il commit del dataset su Hugging Face; se è cambiato libera la memoria e ricarica (niente Reboot).
+- **Segreti GitHub da aggiungere prima della prima esecuzione:** `DATABRICKS_HOST`, `DATABRICKS_TOKEN` (PAT; revocato dopo 90 giorni senza uso, massimo 730 giorni), `HF_TOKEN` (scrittura); variabile `HF_DATASET_REPO`.
+- **Bloccante al 08/12/2026:** la creazione di qualunque Job Databricks risponde "Organization … has been cancelled or is not active yet" (accesso, warehouse e Volume funzionano). Da verificare nell'interfaccia di Databricks prima della prima esecuzione; il `deploy` va rifatto dopo.
 
 **Dopo l'MVP:** email mensile (Resend, piano gratuito), gestione preferenze, pagina pubblica dei KPI, upload dell'export Spotify, eventuale frontend dedicato (FastAPI + frontend).
 

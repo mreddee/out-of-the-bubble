@@ -38,11 +38,14 @@ def local_files(snapshot: str, data_dir: Path = Path("data")) -> dict[str, Path]
         "artist_metadata": data_dir / "meta" / "artist_metadata.parquet",
         "artist_relations": data_dir / "meta" / "artist_relations.parquet",
         "artist_aliases": data_dir / "meta" / "artist_aliases.parquet",
+        # coverage report of the extraction (read by the quality gate, not a bronze table)
+        "listens_report": data_dir / "listens" / f"user_artist_listens_{snapshot}.report.json",
     }
 
 
 def volume_path(snapshot: str, table: str, catalog=CATALOG, schema=SCHEMA, volume=VOLUME) -> str:
-    return f"/Volumes/{catalog}/{schema}/{volume}/{snapshot}/{table}.parquet"
+    extension = "json" if table.endswith("_report") else "parquet"
+    return f"/Volumes/{catalog}/{schema}/{volume}/{snapshot}/{table}.{extension}"
 
 
 def ensure_volume(w, catalog: str, schema: str, volume: str) -> None:
@@ -70,10 +73,19 @@ def remote_size(w, path: str) -> int | None:
         return None
 
 
-def upload(snapshot: str, data_dir: Path, catalog: str, schema: str, volume: str) -> None:
+def upload(
+    snapshot: str,
+    data_dir: Path,
+    catalog: str,
+    schema: str,
+    volume: str,
+    tables: list[str] | None = None,
+) -> None:
     from databricks.sdk import WorkspaceClient
 
     files = local_files(snapshot, data_dir)
+    if tables:  # e.g. only the metadata files, uploaded by their own CI job
+        files = {t: files[t] for t in tables}
     missing = [str(p) for p in files.values() if not p.exists()]
     if missing:
         raise SystemExit(f"Missing local files: {missing}")
@@ -100,9 +112,10 @@ def main() -> None:
     parser.add_argument("--catalog", default=CATALOG)
     parser.add_argument("--schema", default=SCHEMA)
     parser.add_argument("--volume", default=VOLUME)
+    parser.add_argument("--tables", nargs="+", choices=list(local_files("x")), help="subset")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    upload(args.snapshot, args.data_dir, args.catalog, args.schema, args.volume)
+    upload(args.snapshot, args.data_dir, args.catalog, args.schema, args.volume, args.tables)
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ Usage (test on a few files first)::
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import logging
 import os
@@ -35,6 +36,7 @@ import re
 import struct
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass
@@ -210,18 +212,43 @@ def find_first_member(
 
 
 class RangeClient:
-    """Byte-range reads of one remote file, with retries (the dump server is far and shared)."""
+    """Byte-range reads of one remote file, with retries (the dump server is far and shared).
+
+    One HTTPS connection is kept open and reused (HTTP keep-alive): indexing a dump walks
+    ~3,100 tar headers, and opening a new connection for each read made it take hours.
+    """
 
     def __init__(self, url: str, user_agent: str, retries: int = 10) -> None:
         self.url, self.user_agent, self.retries = url, user_agent, retries
+        parts = urllib.parse.urlsplit(url)
+        self._host, self._https = parts.netloc, parts.scheme == "https"
+        self._path = parts.path + (f"?{parts.query}" if parts.query else "")
+        self._conn: http.client.HTTPConnection | None = None
+
+    def _connection(self) -> http.client.HTTPConnection:
+        if self._conn is None:
+            cls = http.client.HTTPSConnection if self._https else http.client.HTTPConnection
+            self._conn = cls(self._host, timeout=60)
+        return self._conn
+
+    def _reset(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+        self._conn = None
 
     def _open(self, first: int, last: int | None):
         byte_range = f"bytes={first}-{'' if last is None else last}"
         headers = {"User-Agent": self.user_agent, "Range": byte_range}
-        response = urllib.request.urlopen(
-            urllib.request.Request(self.url, headers=headers), timeout=60
-        )
+        conn = self._connection()
+        try:
+            conn.request("GET", self._path, headers=headers)
+            response = conn.getresponse()
+        except Exception:
+            self._reset()  # the server closed an idle connection: reconnect on the retry
+            raise
         if response.status != 206:
+            response.read()
+            self._reset()
             raise RuntimeError(f"Expected 206 Partial Content, got {response.status}")
         return response
 
@@ -239,8 +266,12 @@ class RangeClient:
 
     def fetch(self, first: int, last: int) -> bytes:
         def action() -> bytes:
-            with self._open(first, last) as response:
+            response = self._open(first, last)
+            try:
                 return response.read()
+            except Exception:
+                self._reset()
+                raise
 
         return self._retrying(action, f"Range {first}-{last}")
 
@@ -251,12 +282,14 @@ class RangeClient:
             done = path.stat().st_size if path.exists() else 0
             if done < member.size:
                 last = member.data_offset + member.size - 1
-                with (
-                    self._open(member.data_offset + done, last) as response,
-                    path.open("ab") as out,
-                ):
-                    while block := response.read(chunk):
-                        out.write(block)
+                response = self._open(member.data_offset + done, last)
+                try:
+                    with path.open("ab") as out:
+                        while block := response.read(chunk):
+                            out.write(block)
+                except Exception:
+                    self._reset()
+                    raise
             if path.stat().st_size != member.size:
                 raise OSError(
                     f"{member.basename}: got {path.stat().st_size} of {member.size} bytes"

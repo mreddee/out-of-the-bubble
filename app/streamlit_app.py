@@ -11,9 +11,11 @@ Run locally::
 
 from __future__ import annotations
 
+import gc
 import logging
 import os
 import sys
+import threading
 from html import escape
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -62,13 +64,51 @@ def secret(name: str) -> str | None:
     return os.environ.get(name)
 
 
-@st.cache_resource(show_spinner="Loading the artist map (first visit only)…")
+DATA_CHECK_SECONDS = 6 * 3600  # how often the app looks for a newly published dataset
+
+
+@st.cache_data(ttl=DATA_CHECK_SECONDS, show_spinner=False)
+def latest_revision(repo: str) -> str | None:
+    """Commit of the dataset on Hugging Face (None if the Hub cannot be reached)."""
+    from huggingface_hub import HfApi
+
+    try:
+        return HfApi().dataset_info(repo).sha
+    except Exception:  # noqa: BLE001 - keep serving the loaded data
+        return None
+
+
+@st.cache_resource
+def _holder() -> dict:
+    """One shared slot for the loaded data, so a new version replaces it instead of piling up."""
+    return {"revision": None, "data": None, "lock": threading.Lock()}
+
+
 def load_data() -> ServingData:
+    """The serving data, reloaded when a new dataset version is published (checked every 6 h).
+
+    The old data is dropped *before* the new one is loaded: two copies would not fit in the
+    memory of Streamlit Community Cloud.
+    """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s", force=True)
+    holder = _holder()
     local = os.environ.get("OOB_DATA_DIR")
-    if local:
-        return ServingData.from_folder(Path(local), snapshot=f"local:{Path(local).name}")
-    return ServingData.from_hub(secret("HF_DATASET_REPO") or DEFAULT_REPO)
+    repo = secret("HF_DATASET_REPO") or DEFAULT_REPO
+    wanted = "local" if local else latest_revision(repo)
+    with holder["lock"]:
+        stale = holder["data"] is None or (wanted is not None and wanted != holder["revision"])
+        if stale:
+            holder["data"] = None
+            gc.collect()
+            with st.spinner("Loading the artist map (first visit after an update only)…"):
+                if local:
+                    data = ServingData.from_folder(
+                        Path(local), snapshot=f"local:{Path(local).name}"
+                    )
+                else:
+                    data = ServingData.from_hub(repo, revision=wanted or "main")
+            holder["data"], holder["revision"] = data, wanted
+        return holder["data"]
 
 
 def label(a: ArtistInfo) -> str:

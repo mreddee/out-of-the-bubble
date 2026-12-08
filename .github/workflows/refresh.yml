@@ -1,0 +1,171 @@
+# Refresh the data from a new ListenBrainz full dump.
+#
+# Started BY HAND ONLY (Actions -> refresh -> Run workflow, or `gh workflow run refresh.yml`):
+# there is deliberately no schedule. See jobs/refresh.py for the steps.
+#
+# Secrets: DATABRICKS_HOST, DATABRICKS_TOKEN, HF_TOKEN. Variable: HF_DATASET_REPO.
+name: refresh
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run even if this dump is already published"
+        type: boolean
+        default: false
+      max_files:
+        description: "Test run: only the first N files of the window (empty = all)"
+        type: string
+        default: ""
+      stop_after:
+        description: "Stop after this step"
+        type: choice
+        options: [publish, databricks, merge, extract]
+        default: publish
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+env:
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+  HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+  SHARDS: 4
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      dump_url: ${{ steps.d.outputs.dump_url }}
+      snapshot: ${{ steps.s.outputs.snapshot }}
+      dump: ${{ steps.s.outputs.dump }}
+      go: ${{ steps.s.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked --extra pipeline --extra app
+      - id: d
+        run: uv run python -m jobs.refresh discover
+      - id: s
+        name: Snapshot name (test runs get their own, so they never overwrite real data)
+        run: |
+          snapshot="${{ steps.d.outputs.snapshot }}"
+          if [ -n "${{ inputs.max_files }}" ]; then snapshot="${snapshot}_test${{ inputs.max_files }}"; fi
+          echo "snapshot=$snapshot" >> "$GITHUB_OUTPUT"
+          echo "dump=$(basename "${{ steps.d.outputs.dump_url }}" .tar)" >> "$GITHUB_OUTPUT"
+          if [ "${{ steps.d.outputs.new }}" = "true" ] || [ "${{ inputs.force }}" = "true" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::${{ steps.d.outputs.snapshot }} is already published: nothing to do (use force to rerun)"
+          fi
+
+  plan:
+    needs: discover
+    if: needs.discover.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240  # indexing: the dump server answers ~1 request per second
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked --extra pipeline
+      - run: >
+          uv run python -m jobs.refresh plan
+          --dump-url "${{ needs.discover.outputs.dump_url }}"
+          --snapshot "${{ needs.discover.outputs.snapshot }}"
+          ${{ inputs.max_files != '' && format('--max-files {0}', inputs.max_files) || '' }}
+
+  extract:
+    needs: [discover, plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350  # a shard stopped at the limit resumes on the next run
+    strategy:
+      fail-fast: false
+      max-parallel: 4  # gentle on the shared dump server
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked --extra pipeline
+      - run: >
+          uv run python -m jobs.refresh work
+          --snapshot "${{ needs.discover.outputs.snapshot }}"
+          --shard ${{ matrix.shard }} --shards ${{ env.SHARDS }}
+
+  mb:
+    needs: discover
+    if: needs.discover.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked --extra pipeline
+      - run: uv run python -m jobs.refresh mb
+      - run: >
+          uv run python -m jobs.upload_to_volume --snapshot "${{ needs.discover.outputs.snapshot }}"
+          --tables artist_metadata artist_relations artist_aliases
+
+  merge:
+    needs: [discover, extract, mb]
+    if: inputs.stop_after != 'extract'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked --extra pipeline
+      - run: uv run python -m jobs.refresh merge --snapshot "${{ needs.discover.outputs.snapshot }}"
+      - run: >
+          uv run python -m jobs.upload_to_volume --snapshot "${{ needs.discover.outputs.snapshot }}"
+          --tables user_artist_listens user_activity listens_report
+
+  databricks:
+    needs: [discover, merge]
+    if: inputs.stop_after == 'databricks' || inputs.stop_after == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked --extra pipeline
+      - run: uv run python -m jobs.databricks_job deploy
+      - run: uv run python -m jobs.databricks_job run --snapshot "${{ needs.discover.outputs.snapshot }}"
+
+  publish:
+    needs: [discover, databricks]
+    # test runs never publish
+    if: inputs.stop_after == 'publish' && inputs.max_files == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: uv sync --locked --extra pipeline --extra app
+      - run: >
+          uv run python -m jobs.publish_hf --snapshot "${{ needs.discover.outputs.snapshot }}"
+          --dump "${{ needs.discover.outputs.dump }}"
+
+  report-failure:
+    needs: [discover, plan, extract, mb, merge, databricks, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open an issue with the failed run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh issue create --repo "${{ github.repository }}"
+          --title "Data refresh failed (${{ needs.discover.outputs.snapshot || 'discover' }})"
+          --body "The refresh run failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
+          Nothing was published; the app keeps the previous data. Finished partials stay in the
+          Volume, so a re-run continues where this one stopped."

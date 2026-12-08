@@ -15,6 +15,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 from pathlib import Path
@@ -165,7 +166,46 @@ from CC0 sources.
 """
 
 
-def publish(snapshot: str, data_dir: Path, dry_run: bool) -> None:
+# Seeds the app must serve well: 8 suggestions, coming from every seed artist.
+SMOKE_SEEDS = (
+    ("ennio morricone", "enya", "einaudi"),
+    ("bob dylan", "queen", "the strokes"),
+    ("charli xcx", "caroline polachek", "sophie"),
+)
+SMOKE_SEARCHES = {"radiohead": "Radiohead", "alt-j": "alt‐J", "luccio dalla": "Lucio Dalla"}
+
+
+def smoke_test(folder: Path) -> list[str]:
+    """Load the files as the app does and check search and recommendations; return problems."""
+    from app.core.data import ServingData
+    from app.core.recommend import HOPS, recommend
+
+    data = ServingData.from_folder(folder, snapshot="smoke")
+    problems = []
+    for query, expected in SMOKE_SEARCHES.items():
+        found = [a.name for a in data.search(query, limit=3)]
+        if expected not in found:
+            problems.append(f"search {query!r} -> {found}, expected {expected!r}")
+    for group in SMOKE_SEEDS:
+        hits = [data.search(q, limit=1) for q in group]
+        if not all(hits):
+            problems.append(f"seed not found in {group}")
+            continue
+        seeds = [h[0].artist_id for h in hits]
+        for distance in HOPS:
+            got = recommend(
+                seeds, distance, "less_known", data.neighbors_of, data.artists, related=data.related
+            )
+            sources = {s.path[0] for s in got}
+            if len(got) != 8 or sources != set(seeds):
+                problems.append(
+                    f"{group} {distance}: {len(got)} suggestions from "
+                    f"{len(sources)}/{len(seeds)} seeds"
+                )
+    return problems
+
+
+def publish(snapshot: str, data_dir: Path, dry_run: bool, dump: str = "") -> None:
     import pyarrow.parquet as pq
     from huggingface_hub import HfApi
 
@@ -180,8 +220,16 @@ def publish(snapshot: str, data_dir: Path, dry_run: bool) -> None:
         validate(name, pq.read_schema(path))
         rows[name] = pq.ParquetFile(path).metadata.num_rows
         log.info("%s: %s rows, schema OK", name, f"{rows[name]:,}")
+    problems = smoke_test(paths["artist_index"].parent)
+    if problems:
+        raise SystemExit("Smoke test failed, nothing published:\n- " + "\n- ".join(problems))
+    log.info("Smoke test passed (search and 8 suggestions from every seed)")
     card = paths["artist_index"].parent / "README.md"
     card.write_text(dataset_card(snapshot, rows))
+    # what is online: read by `jobs.refresh discover` to know if a dump is new
+    (card.parent / "snapshot.json").write_text(
+        json.dumps({"snapshot": snapshot, "dump": dump, "rows": rows}, indent=2)
+    )
     if dry_run:
         log.info("Dry run: nothing uploaded. Card written to %s", card)
         return
@@ -191,7 +239,7 @@ def publish(snapshot: str, data_dir: Path, dry_run: bool) -> None:
         repo_id=repo,
         repo_type="dataset",
         folder_path=str(card.parent),
-        allow_patterns=["README.md", *[f"{n}.parquet" for n in SCHEMAS]],
+        allow_patterns=["README.md", "snapshot.json", *[f"{n}.parquet" for n in SCHEMAS]],
         commit_message=f"Serving tables for snapshot {snapshot}",
     )
     info = api.dataset_info(repo)
@@ -202,10 +250,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Publish serving tables to Hugging Face")
     parser.add_argument("--snapshot", required=True)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument("--dump", default="", help="ListenBrainz dump name, for snapshot.json")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    publish(args.snapshot, args.data_dir, args.dry_run)
+    publish(args.snapshot, args.data_dir, args.dry_run, args.dump)
 
 
 if __name__ == "__main__":

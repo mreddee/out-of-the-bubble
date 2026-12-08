@@ -8,7 +8,7 @@
 
 **Try it:** [out-of-the-bubble.streamlit.app](https://out-of-the-bubble.streamlit.app) ·
 **Data:** [Hugging Face dataset](https://huggingface.co/datasets/Eddeee/out-of-the-bubble-data) ·
-**Status:** MVP online — phases 0–4 of 6 done
+**Status:** MVP online — phases 0–4 done, data refresh ready (run on demand), phase 5 postponed
 
 Out of the Bubble suggests **8 lesser-known artists** starting from 3–5 artists you love, learning
 from the real listening of tens of thousands of people — and shows, for every suggestion, the
@@ -32,9 +32,15 @@ streaming service.
    Lucio Dalla, `방탄소년단` finds BTS.
 2. **How far to go** — `near` (same sound world), `sideways` (neighbouring genres) or `far`
    (surprise me, with a thread).
-3. **How unknown** — `less known` (200–999 listeners), `niche` (50–199) or `hidden gems` (20–49).
-4. **8 artists, each with its bridge** — listen through Spotify / YouTube / Bandcamp search links,
-   say 👍 / 👎 / 🙃 *already knew it*, or ask for **more like this**.
+3. **How unknown** — `less known` (*known in their scene*, 200–999 listeners), `niche` (*a small,
+   devoted following*, 50–199) or `hidden gems` (*barely discovered yet*, 20–49). The app
+   describes tiers in words: our listener counts come from ListenBrainz users and would not
+   match any streaming service.
+4. **8 artists, shared among your picks** — every artist you chose gets its share (3 + 3 + 2 for
+   three picks), so one artist with a very cohesive audience cannot take every slot.
+5. **Each with its trail** — a card shows *You picked → Shared audience → Suggested* as a line
+   of nodes, a "Listen on Spotify" button (plus YouTube · Bandcamp · MusicBrainz search links,
+   no streaming API), 👍 / 👎 / *already knew it*, and **more like this**.
 
 For example, starting from **Charli xcx, Caroline Polachek and SOPHIE**, tier `niche`:
 
@@ -44,8 +50,15 @@ For example, starting from **Charli xcx, Caroline Polachek and SOPHIE**, tier `n
 | sideways | Joey LaBeija | 142 | SOPHIE → Hannah Diamond → Joey LaBeija | 0.604 × 0.596 |
 | far | PZZS | 73 | SOPHIE → Koreless → FKOFF1963 → PZZS | 0.522 × 0.515 × 0.870 |
 
-In the app the bridge becomes a sentence: *"Fans of SOPHIE often play Hannah Diamond, whose
-listeners also love Joey LaBeija."*
+In the app each suggestion shows its trail: *You picked* SOPHIE → *Shared audience* Hannah
+Diamond → *Suggested* Joey LaBeija. Two more cases are handled explicitly:
+
+- **Very popular picks.** Bob Dylan's and Queen's 100 nearest neighbours are all mainstream, so
+  `near` alone would give one suggestion or none; the list is then **topped up with artists one
+  step further**, after the closer ones, and the app says so.
+- **Stepping stones.** In `sideways` and `far` the artist in the middle of a trail is excluded on
+  purpose (it is one hop closer: it belongs to `near`). When it is in your tier it is still
+  listed at the end of the page, as a stepping stone.
 
 ## How it works, in one page
 
@@ -66,7 +79,8 @@ listeners also love Joey LaBeija."*
    dataset (~80 MB, including 118 k MusicBrainz aliases for search). A script refuses any
    user-level column.
 8. **App (Streamlit)** — loads the neighbours in memory, follows them from your artists, filters
-   by tier, diversifies and explains. It never talks to Databricks.
+   by tier, shares the 8 slots among your picks, diversifies and explains. It never talks to
+   Databricks, and it picks up a newly published dataset by itself (checked every 6 hours).
 9. **Feedback (Neon)** — every 👍 / 👎 / 🙃 is stored with a random session id, nothing personal.
 
 ## The pipeline, step by step
@@ -171,6 +185,38 @@ System of a Down and Evanescence instead of Mike Shinoda; hit rate barely moves 
 because only trivial hits disappear. *Limit:* projects with no MusicBrainz relationship remain —
 Fort Minor, Mike Shinoda's solo project, is still Linkin Park's 86th neighbour.
 
+## Refreshing the data (on demand)
+
+ListenBrainz publishes a full dump twice a month (in practice a few days after the 1st and the
+15th). The refresh is a GitHub Actions workflow, [`refresh.yml`](.github/workflows/refresh.yml),
+that is **started by hand only** — there is no schedule — and runs every step on free
+infrastructure, with nothing to download locally:
+
+| Step | Where | What |
+|---|---|---|
+| discover | GitHub Actions | newest *complete* dump (its `.tar.sha256` is listed); stop if it is already the published snapshot |
+| plan | GitHub Actions | index the remote `.tar` and pick the 24-month window |
+| extract ×4 | GitHub Actions, 4 parallel jobs | download one file at a time, aggregate it with DuckDB, store the partial in the **private** Databricks Volume |
+| MusicBrainz | GitHub Actions | latest JSON artist dump (checksum verified): metadata, relations, aliases |
+| merge | GitHub Actions | partials → aggregated Parquet (source of truth) + coverage report |
+| Databricks job | Databricks, serverless | one job: bronze → `dbt build` → NPMI neighbours → export → **quality gate** |
+| publish | GitHub Actions | load the files as the app does (search + 8 suggestions from every seed for 3 fixed seed sets), then push to Hugging Face with a `snapshot.json` |
+
+Things learned while designing it:
+
+- **No incremental update.** Comparing the 1 and 15 Nov 2026 dumps, the same file name holds
+  different rows (late imports, deletions: `40.parquet` has 1,438,452 rows in one dump and
+  1,449,726 in the other), so partials cannot be reused across dumps: each refresh re-reads the
+  24 months (~70 GB), split over 4 jobs to stay within GitHub's 6-hour job limit. A job stopped
+  at the limit resumes on the next run, skipping the files already stored.
+- **The dump server answers about one request per second**, so indexing a 245 GiB tar (~3,100
+  headers) takes about an hour; it runs once, in its own job.
+- **Partials are user-level data**: they live in the private Volume, never in GitHub artifacts
+  (public for a public repository).
+- **Quality gate**: MBID coverage within 80–90%, users, matrix pairs, recommendable artists and
+  neighbour rows within ±25% of the last good snapshot, dbt tests green. Anything outside
+  stops the refresh before publication; the app keeps the previous data and an issue is opened.
+
 ## Engineering notes
 
 - **Why the data is served from Hugging Face:** free, read-only, public, versioned (it is a git
@@ -194,7 +240,19 @@ Fort Minor, Mike Shinoda's solo project, is still Linkin Park's 86th neighbour.
   Streamlit's short-lived threads (apache/arrow#50471) → pinned to 24.
 - **`recommend()` is pure and deterministic** — same input, same 8 artists — and unit-tested on a
   toy graph: hop thresholds (every hop ≥ 0.35 similarity, ~25th percentile), tier filter,
-  exclusions, MMR diversification (also across bridges), explanations.
+  exclusions, per-seed quotas, top-up one step further, MMR diversification (also across
+  bridges and across seeds), explanations.
+- **Search** ignores case, accents and punctuation (MusicBrainz writes "alt‐J" with the Unicode
+  hyphen U+2010), transliterates ø / ł / æ, `&` → *and*, `$` → *s*, merges initials ("R.E.M." =
+  *rem*), matches surnames and parts of words, knows 118 k MusicBrainz aliases and tolerates
+  typos (edit distance with rapidfuzz, anchored on the other words of the query).
+- **Visual identity "Radio svizzera"**: paper background, black, one signal red used for one
+  thing at a time (the logo's dot, the step number, the active choice), Inter ExtraBold titles,
+  thin rules. The logo is an inline SVG (`app/theme.py`).
+- **Streamlit details found the hard way:** browsers ignore clicks on the corners a large
+  border radius cuts away (square buttons); a radio caption sits above the stretched click
+  area, so it lets clicks through; Streamlit forgets the value of widgets that are not on
+  screen, so the answers are kept separately; markdown blocks carry a −1rem bottom margin.
 
 ## Privacy
 
@@ -209,11 +267,13 @@ Fort Minor, Mike Shinoda's solo project, is still Linkin Park's 86th neighbour.
 ```
 app/            Streamlit UI and theme.py (logo as SVG, CSS); core/ (recommend, bridges, data
                 access — pure, tested); db/ (Neon)
-jobs/           extraction, uploads, publishing, BigQuery loading, Databricks job runner
-pipelines/      PySpark jobs: bronze, split & evaluation, NPMI / ALS neighbours, serving export
+jobs/           extraction, on-demand refresh (refresh.py), uploads, publishing, BigQuery
+                loading, the Databricks job (databricks_job.py)
+pipelines/      PySpark jobs: bronze, split & evaluation, NPMI / ALS neighbours, serving
+                export, quality gate
 dbt/            silver / gold models and data tests
 exploration/    SQL queries, EDA and model-comparison notebooks
-tests/          pytest (67 tests)
+tests/          pytest (81 tests)
 docs/           README images (logo rendered from theme.logo())
 ```
 
@@ -230,8 +290,14 @@ uv run --env-file .env --extra app streamlit run app/streamlit_app.py
 ```
 
 Pipeline extras: `--extra exploration` (BigQuery, notebooks) and `--extra pipeline`
-(Databricks SDK, dbt). Every command of the refresh, phase by phase, is in
-[`CLAUDE.md`](CLAUDE.md).
+(Databricks SDK, dbt). Every command, phase by phase, is in [`CLAUDE.md`](CLAUDE.md).
+
+```bash
+# data refresh, on demand: is there a newer complete dump than the published one?
+uv run --env-file .env --extra pipeline --extra app python -m jobs.refresh discover
+gh workflow run refresh.yml                         # the whole refresh, on GitHub Actions
+gh workflow run refresh.yml -f max_files=3 -f stop_after=extract   # a small test run
+```
 
 ## Roadmap
 
@@ -241,9 +307,9 @@ Pipeline extras: `--extra exploration` (BigQuery, notebooks) and `--extra pipeli
 | 1 · Extraction & exploration | steps 1–5 | ✅ |
 | 2 · Databricks + dbt | steps 6–7 | ✅ |
 | 3 · Model & evaluation | step 8 | ✅ |
-| 4 · Serving & MVP app | steps 9–12, shared-credits filter | ✅ |
-| 5 · Closed loop | Last.fm / ListenBrainz username, exclude known artists, control group, did the discovery last after 4 weeks? | next, after a UI polish |
-| 6 · Automation | every two weeks (dumps on the 1st and 15th) GitHub Actions re-runs steps 1–2 and triggers Databricks | planned |
+| 4 · Serving & MVP app | steps 9–12, shared-credits filter, search, visual identity, per-seed quotas | ✅ |
+| 5 · Closed loop | Last.fm / ListenBrainz username, exclude known artists, control group, did the discovery last after 4 weeks? | postponed |
+| 6 · Data refresh | one workflow from the new dump to the app, with a quality gate — started by hand, no schedule | ready, first run pending |
 
 ## Data & licences
 
