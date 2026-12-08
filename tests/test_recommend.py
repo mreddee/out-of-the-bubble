@@ -1,5 +1,6 @@
 """recommend(): distances, tier filter, exclusions, MMR, determinism and explanations."""
 
+from collections import Counter
 from pathlib import Path
 
 import pyarrow as pa
@@ -366,3 +367,26 @@ def test_near_is_topped_up_one_hop_further_when_the_tier_is_empty() -> None:
     out = recommend([0], "near", "less_known", nbrs, artists, k=8)
     assert [s.artist_id for s in out] == [3, 4]
     assert all(len(s.path) == 3 for s in out)  # reached through one intermediate
+
+
+def test_every_seed_gets_its_share_of_the_suggestions() -> None:
+    # seed 0 has many strong neighbors, seeds 1 and 2 only weak ones: without quotas all 8
+    # slots would go to seed 0
+    names = [(0, "mainstream"), (1, "mainstream"), (2, "mainstream")]
+    names += [(i, "niche") for i in range(10, 40)]
+    artists = {i: ArtistInfo(i, f"m{i}", f"A{i}", 100, t) for i, t in names}
+    graph: dict[int, dict[int, float]] = {0: {}, 1: {}, 2: {}}
+    for i in range(10, 30):  # 20 strong neighbors of seed 0
+        graph[0][i] = 0.9
+    for i in range(30, 35):  # 5 weak ones of seed 1
+        graph[1][i] = 0.36
+    for i in range(35, 40):  # 5 weak ones of seed 2
+        graph[2][i] = 0.36
+
+    def nbrs(ids):
+        return {i: graph.get(i, {}) for i in ids}
+
+    out = recommend([0, 1, 2], "near", "niche", nbrs, artists, k=8)
+    by_seed = Counter(s.path[0] for s in out)
+    assert len(out) == 8 and by_seed == {0: 3, 1: 3, 2: 2}
+    assert [s.path[0] for s in out][:3] == [0, 1, 2]  # interleaved, strongest seed first

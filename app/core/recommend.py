@@ -17,6 +17,8 @@ similarity}) and ``artists`` (artist id -> ArtistInfo); ties are broken by artis
    also catches them when they are reached through longer paths.
 4. **Score**: for each seed, the strength of the best path (product of the similarities along
    it), summed over seeds — artists close to several seeds rank higher.
+   **Every seed gets its share** of the k slots (3 + 3 + 2 for three seeds), filled with the
+   candidates whose strongest path starts from it, so one seed cannot take every slot.
 5. **Diversification (MMR)**: greedily pick the best score, penalized by the similarity to the
    artists already picked, so the 8 suggestions are not 8 variations of one micro-genre.
 6. **Explanation**: the best path from a seed, e.g. seed -> intermediate -> suggestion.
@@ -144,29 +146,81 @@ def recommend(
     for seed in seeds:
         excluded |= set((related or {}).get(seed, ()))
 
-    # Very popular seeds can have (almost) no neighbor in the lower tiers: Bob Dylan's and
-    # Queen's top-100 neighbors are all mainstream. When a distance yields fewer than k
-    # artists, the list is topped up with artists one hop further away, after the others.
-    picked: list[Suggestion] = []
-    for hops in range(HOPS[distance], max(HOPS.values()) + 1):
-        found = _level(seeds, hops, tier, neighbors_of, artists, excluded, k - len(picked))
-        picked += found
-        excluded |= {s.artist_id for s in found}
-        if len(picked) >= k:
+    levels = range(HOPS[distance], max(HOPS.values()) + 1)
+    cache: dict[int, tuple[dict[int, float], dict[int, tuple]]] = {}
+
+    def level(hops: int) -> tuple[dict[int, float], dict[int, tuple]]:
+        if hops not in cache:
+            cache[hops] = _candidates(seeds, hops, tier, neighbors_of, artists, excluded)
+        return cache[hops]
+
+    # Every seed gets its share of the k slots (8 over 3 seeds: 3 + 3 + 2): without it the seed
+    # with the most cohesive audience takes everything (Einaudi's neighbors outscore Morricone's
+    # and Enya's). A candidate belongs to the seed of its strongest path. The extra slots go to
+    # the seeds with the strongest candidates.
+    first, _ = level(levels[0])
+    owners = _owners(level(levels[0])[1])
+    strength = {
+        sd: max((first[c] for c, o in owners.items() if o == sd), default=0.0) for sd in seeds
+    }
+    order = sorted(seeds, key=lambda sd: (-strength[sd], sd))
+    quota = {sd: k // len(seeds) + (1 if i < k % len(seeds) else 0) for i, sd in enumerate(order)}
+
+    # (level, seed, suggestion) in pick order
+    picks: list[tuple[int, int, Suggestion]] = []
+
+    def chosen() -> set[int]:
+        return {s.artist_id for _, _, s in picks}
+
+    def take(hops: int, pool_owner: int | None, n: int) -> int:
+        scores, best = level(hops)
+        owner = _owners(best)
+        taken = chosen()
+        pool = {
+            c: v
+            for c, v in scores.items()
+            if c not in taken and (pool_owner is None or owner[c] == pool_owner)
+        }
+        via = {c: best[c][0][1] for c in pool if len(best[c][0]) > 2}
+        got = _mmr(pool, neighbors_of, n, via, already=[s.artist_id for _, _, s in picks])
+        picks.extend((hops, owner[c], Suggestion(c, scores[c], *best[c])) for c in got)
+        return len(got)
+
+    # 1. each seed fills its quota, one hop further if its own candidates run out
+    for sd in order:
+        for hops in levels:
+            if quota[sd] <= 0:
+                break
+            quota[sd] -= take(hops, sd, quota[sd])
+    # 2. slots a seed could not fill at all go to the others, nearest first
+    for hops in levels:
+        if len(picks) >= k:
             break
-    return picked
+        take(hops, None, k - len(picks))
+
+    # Show them interleaved by seed (A, B, C, A, B, C...), nearest level first.
+    rank_in_seed: dict[int, int] = {}
+    keyed = []
+    for lvl, sd, sug in picks:
+        rank_in_seed[sd] = rank_in_seed.get(sd, 0) + 1
+        keyed.append(((lvl, rank_in_seed[sd], order.index(sd)), sug))
+    return [sug for _, sug in sorted(keyed, key=lambda kv: kv[0])][:k]
 
 
-def _level(
+def _owners(best_path: Mapping[int, tuple]) -> dict[int, int]:
+    """The seed each candidate belongs to: the first artist of its strongest path."""
+    return {c: path[0] for c, (path, _) in best_path.items()}
+
+
+def _candidates(
     seeds: list[int],
     hops: int,
     tier: str,
     neighbors_of: NeighborsOf,
     artists: Mapping[int, ArtistInfo],
     excluded: set[int],
-    k: int,
-) -> list[Suggestion]:
-    """Up to ``k`` suggestions exactly ``hops`` away from the seeds (steps 1-5 above)."""
+) -> tuple[dict[int, float], dict[int, tuple[tuple[int, ...], tuple[float, ...]]]]:
+    """Scores and strongest path of the tier's artists exactly ``hops`` away (steps 1-4)."""
     too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
     scores: dict[int, float] = {}
     best_path: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
@@ -179,10 +233,7 @@ def _level(
             scores[node] = scores.get(node, 0.0) + strength
             if node not in best_path or strength > _product(best_path[node][1]):
                 best_path[node] = (path, sims)
-
-    via = {a: path[1] for a, (path, _) in best_path.items() if len(path) > 2}
-    picked = _mmr(scores, neighbors_of, k, via)
-    return [Suggestion(a, scores[a], *best_path[a]) for a in picked]
+    return scores, best_path
 
 
 def _mmr(
@@ -190,19 +241,22 @@ def _mmr(
     neighbors_of: NeighborsOf,
     k: int,
     via: Mapping[int, int] | None = None,
+    already: Iterable[int] = (),
 ) -> list[int]:
-    """Maximal marginal relevance over the top candidates, deterministic.
+    """Maximal marginal relevance over the top candidates, deterministic. ``already`` are
+    artists picked earlier (for other seeds): new picks must not repeat them either.
 
     Redundancy with an already picked artist = their similarity, or SAME_BRIDGE_REDUNDANCY if
     both are reached through the same first intermediate artist (whichever is larger), so the
     8 suggestions do not all hang off one bridge.
     """
     via = via or {}
-    if not scores:
+    if not scores or k <= 0:
         return []
     pool = sorted(scores, key=lambda a: (-scores[a], a))[: max(k * 6, 50)]
     top = scores[pool[0]] or 1.0
-    table = neighbors_of(pool)
+    earlier = list(already)
+    table = neighbors_of(pool + earlier)
 
     def sim(a: int, b: int) -> float:
         same_bridge = SAME_BRIDGE_REDUNDANCY if a in via and via.get(a) == via.get(b) else 0.0
@@ -212,7 +266,7 @@ def _mmr(
     while pool and len(picked) < k:
 
         def gain(a: int) -> float:
-            redundancy = max((sim(a, p) for p in picked), default=0.0)
+            redundancy = max((sim(a, p) for p in picked + earlier), default=0.0)
             return MMR_LAMBDA * scores[a] / top - (1 - MMR_LAMBDA) * redundancy
 
         best = max(pool, key=lambda a: (gain(a), -a))
