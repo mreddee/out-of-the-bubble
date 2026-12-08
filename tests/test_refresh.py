@@ -143,3 +143,27 @@ def test_snapshot_from_an_older_dataset_card() -> None:
     card = "**Snapshot:** ListenBrainz full dump of 2026-11-15, last\n24 months of listens."
     assert snapshot_from_card(card) == "20261115_24m"
     assert snapshot_from_card("no snapshot here") is None
+
+
+def test_cli_creates_its_work_dir_and_reuses_a_stored_plan(tmp_path: Path, monkeypatch) -> None:
+    # a fresh CI runner has no data/work: the steps must create it
+    store_root = tmp_path / "store"
+    plan = {"dump": "x", "members": [{"name": "d/0.parquet", "data_offset": 0, "size": 1}]}
+    (store_root / "snap").mkdir(parents=True)
+    (store_root / "snap" / "plan.json").write_text(json.dumps(plan))
+    monkeypatch.setattr(refresh, "make_plan", lambda *a, **k: pytest.fail("must reuse the plan"))
+    work_dir = tmp_path / "fresh" / "work"
+    refresh.main(
+        [
+            "--work-dir",
+            str(work_dir),
+            "--local-store",
+            str(store_root),
+            "plan",
+            "--dump-url",
+            "u",
+            "--snapshot",
+            "snap",
+        ]
+    )
+    assert json.loads((work_dir / "plan_snap.json").read_text()) == plan

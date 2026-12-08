@@ -425,6 +425,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     b.add_argument("--meta-dir", type=Path, default=Path("data/meta"))
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    args.work_dir.mkdir(parents=True, exist_ok=True)  # CI runners start empty
 
     if args.step == "discover":
         dump = latest_dump()
@@ -442,10 +443,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(json.dumps(result, indent=2))
         _github_output(result)
     elif args.step == "plan":
-        plan = make_plan(args.dump_url, args.months, args.work_dir, args.max_files)
+        store = store_for(args.snapshot, args.local_store)
         path = args.work_dir / f"plan_{args.snapshot}.json"
-        path.write_text(json.dumps(plan, indent=2))
-        store_for(args.snapshot, args.local_store).put(path, "plan.json")
+        if store.has("plan.json"):  # a re-run: indexing takes over an hour, reuse the plan
+            store.get("plan.json", path)
+            plan = json.loads(path.read_text())
+            log.info("Reusing the stored plan of %s: %d files", args.snapshot, len(plan["members"]))
+        else:
+            plan = make_plan(args.dump_url, args.months, args.work_dir, args.max_files)
+            path.write_text(json.dumps(plan, indent=2))
+            store.put(path, "plan.json")
         _github_output({"files": str(len(plan["members"]))})
     elif args.step == "work":
         plan = _load_plan(args.snapshot, args.local_store, args.work_dir)
