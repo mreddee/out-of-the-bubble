@@ -32,13 +32,14 @@ def test_artist_card_follows_the_m5_layout() -> None:
     assert "oob-why-band" not in artist_card(None, "X", "", links)  # stepping stones: no trail
 
 
-def test_logo_is_an_accessible_heading_with_the_ring_and_the_red_dot() -> None:
+def test_logo_is_an_accessible_heading_with_the_ring_the_staff_and_the_note() -> None:
     html = bubble_title()
     assert "role='heading'" in html and "aria-label='Out of the bubble'" in html
     assert "class='oob-tagline'" in html
     assert ">Out of the bubble</text>" in html
     assert "fill='none' stroke='#111111'" in html  # the ring
-    assert html.count("#E8361F") == 1  # one red dot, and only one
+    assert html.count("stroke='#E8361F'") == 5  # the five lines of the staff
+    assert "<ellipse" in html and html.count("fill='#E8361F'") == 1  # one red note
 
 
 def test_initials() -> None:

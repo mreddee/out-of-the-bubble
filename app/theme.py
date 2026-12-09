@@ -47,7 +47,7 @@ p, li { line-height: 1.5; }
 
 /* ---------------------------------------------------------------- header: the logo */
 .oob-hero { margin: 0 0 0.4rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--oob-rule); }
-.oob-logo { display: block; width: min(420px, 100%); height: auto; overflow: visible; }
+.oob-logo { display: block; width: min(470px, 100%); height: auto; overflow: visible; }
 .stApp .oob-logo text { font-family: "Inter", sans-serif !important; font-weight: 800; }
 .stApp .oob-hero p.oob-tagline {
   margin: 0.9rem 0 0; color: var(--oob-black); font-size: 1rem !important; line-height: 1.4;
@@ -288,26 +288,42 @@ p, li { line-height: 1.5; }
 """
 
 
+STAFF_LINES = (212, 236, 260, 284, 308)  # y of the five lines of the staff
+
+
+def _mark(ring: str) -> str:
+    """The mark, in the coordinates of the PDF artwork: a ring crossed by a red five-line
+    staff, and the red note that has left it (top right)."""
+    staff = "".join(
+        f"<line x1='57' y1='{y}' x2='458' y2='{y}' stroke='{RED}' stroke-width='3.2'/>"
+        for y in STAFF_LINES
+    )
+    return (
+        f"<g>{staff}</g>"
+        f"<circle cx='208' cy='260' r='128' fill='none' stroke='{ring}' stroke-width='9'/>"
+        f"<g fill='{RED}'><ellipse cx='387' cy='151' rx='30' ry='21' "
+        "transform='rotate(-25 387 151)'/>"
+        "<rect x='409' y='54' width='12' height='92' rx='6'/></g>"
+    )
+
+
 def symbol_svg(ring: str = BLACK, size: int | None = None) -> str:
-    """The symbol alone: a ring with the red dot that has left it (icon, favicon)."""
+    """The symbol alone: the ring, the staff and the note that has left it (icon, favicon)."""
     dims = f" width='{size}' height='{size}'" if size else ""
     return (
-        f"<svg viewBox='0 0 100 100'{dims} xmlns='http://www.w3.org/2000/svg'>"
-        f"<circle cx='44' cy='56' r='34' fill='none' stroke='{ring}' stroke-width='4.5'/>"
-        f"<circle cx='71' cy='31' r='15' fill='{RED}'/></svg>"
+        f"<svg viewBox='50 32 416 416'{dims} xmlns='http://www.w3.org/2000/svg'>{_mark(ring)}</svg>"
     )
 
 
 def logo() -> str:
-    """The horizontal logo (site header) as inline SVG: the ring with the red dot that has
-    left it, then "Out of the bubble" in Inter ExtraBold, tight tracking. ``textLength`` keeps
-    the layout identical even before the web font loads."""
+    """The horizontal logo (site header) as inline SVG: the symbol, then "Out of the bubble"
+    in Inter ExtraBold, tight tracking. ``textLength`` keeps the layout identical even before
+    the web font loads."""
     return (
-        "<svg class='oob-logo' viewBox='0 8 432 84' aria-hidden='true' focusable='false'>"
-        f"<circle cx='40' cy='52' r='34' fill='none' stroke='{BLACK}' stroke-width='3.4'/>"
-        f"<circle cx='67' cy='27' r='14.5' fill='{RED}'/>"
-        f"<text x='94' y='67.5' font-size='44' fill='{BLACK}' textLength='334' "
-        "lengthAdjust='spacingAndGlyphs' letter-spacing='-2'>Out of the bubble</text>"
+        "<svg class='oob-logo' viewBox='50 48 1466 352' aria-hidden='true' focusable='false'>"
+        f"{_mark(BLACK)}"
+        f"<text x='500' y='307' font-size='133' fill='{BLACK}' textLength='1008' "
+        "lengthAdjust='spacingAndGlyphs' letter-spacing='-6'>Out of the bubble</text>"
         "</svg>"
     )
 
