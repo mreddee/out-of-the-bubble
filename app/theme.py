@@ -52,7 +52,6 @@ p, li { line-height: 1.5; }
 .stApp .oob-hero p.oob-tagline {
   margin: 0.9rem 0 0; color: var(--oob-black); font-size: 1rem !important; line-height: 1.4;
 }
-.stApp .oob-hero p.oob-tagline b { font-weight: 800; }
 
 /* ---------------------------------------------------------------- titles */
 .oob-step { display: flex; align-items: baseline; gap: 0.45rem; margin: 2.2rem 0 0.9rem;
@@ -314,7 +313,7 @@ def logo() -> str:
 
 
 TAGLINE = (
-    "Discover the artists your algorithm rarely shows you, and <b>why</b> they fit your taste."
+    "Discover the artists your algorithm rarely shows you, and why they fit your taste."
     "<br>Pick a few you love, choose how far to go."
     "<br>No account needed."
 )
