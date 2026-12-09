@@ -106,6 +106,22 @@ def test_namesakes_of_a_seed_are_neither_steps_nor_suggestions() -> None:
     assert 12 not in ids(recommend([0], "near", "niche", neighbors_of, artists))
 
 
+def test_show_more_pages_never_repeat_until_the_answers_run_out() -> None:
+    # "Show 8 more" = recommend() again, excluding everything shown so far
+    shown: list[int] = []
+    pages = []
+    while True:
+        page = ids(recommend([0], "near", "niche", neighbors_of, ARTISTS, exclude=set(shown), k=3))
+        pages.append(page)
+        shown += page
+        if len(page) < 3:  # fewer than a page: the app hides the button
+            break
+    assert len(shown) == len(set(shown))  # never twice
+    assert set(shown) == {3, 4, 5, 6, 7, 10, 11, 12}  # every reachable niche artist, once
+    assert pages[0] and set(pages[0]) == {10, 11, 12}  # nearest first
+    assert recommend([0], "near", "niche", neighbors_of, ARTISTS, exclude=set(shown)) == []
+
+
 def test_mmr_avoids_near_duplicates() -> None:
     got = recommend([0], "near", "niche", neighbors_of, ARTISTS, k=2)
     # 10 and 11 have the best scores but are 0.95 similar: 11 gains 0.69 - 0.3 * 0.95 = 0.405,

@@ -211,7 +211,7 @@ def screen_questions(data: ServingData) -> None:
     st.write("")
     ready = MIN_SEEDS <= len(seeds) <= MAX_SEEDS
     if st.button("Show me 8 artists", type="primary", disabled=not ready, key="go"):
-        run(data, list(seeds), distance, tier, title="Your 8 artists")
+        run(data, list(seeds), distance, tier, title="Your {n} artists")
         st.rerun()
     if not ready:
         st.caption(f"Pick at least {MIN_SEEDS} artists to continue.")
@@ -234,6 +234,7 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
 
     known = set(st.session_state.seeds) | set(seeds)
     items = suggest(set(st.session_state.shown) | known)
+    exhausted = len(items) < 8  # fewer new artists than a page: no "show more" either
     if len(items) < 8:  # the same search again: top up with earlier ones, reshuffled
         items = refill(items, suggest(known), round_=st.session_state.round)
     st.session_state.round += 1
@@ -245,8 +246,35 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
         "distance": distance,
         "tier": tier,
         "items": items,
+        "exhausted": exhausted,
         "offset": st.session_state.round * 3,  # a different first sentence on every search
     }
+
+
+def show_more(data: ServingData) -> None:
+    """Append the next 8 artists for the same answers, never one already shown in this session
+    (nor a stepping stone listed below the results). Fewer than 8 = the answers are used up."""
+    r = st.session_state.results
+    stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
+    exclude = (
+        set(st.session_state.shown)
+        | {s.artist_id for s in r["items"]}
+        | set(st.session_state.seeds)
+        | set(r["seeds"])
+        | set(stones)
+    )
+    batch = recommend(
+        r["seeds"],
+        r["distance"],
+        r["tier"],
+        data.neighbors_of,
+        data.artists,
+        exclude=exclude,
+        related=data.related,
+    )
+    r["items"] = r["items"] + batch
+    r["exhausted"] = len(batch) < 8
+    st.session_state.shown |= {s.artist_id for s in batch}
 
 
 def record(data: ServingData, s: Suggestion, position: int, value: str) -> None:
@@ -317,7 +345,8 @@ def screen_results(data: ServingData) -> None:
     d_label = DISTANCES[r["distance"]][0]
     t_label = TIER_LABELS[r["tier"]][0]
     st.markdown(
-        f"<div class='oob-results-title'>{escape(r['title'])}</div>"
+        f"<div class='oob-results-title'>"
+        f"{escape(r['title'].replace('{n}', str(len(r['items']))))}</div>"
         f"{theme.chips([data.artists[a].name for a in r['seeds']])}"
         f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
@@ -354,10 +383,22 @@ def screen_results(data: ServingData) -> None:
                     meta_line(a),
                     listen_links(a),
                     [data.artists[x].name for x in path],
+                    [listen_links(data.artists[x]) for x in path],
                 ),
                 unsafe_allow_html=True,
             )
             feedback_row(data, s, position, a)
+
+    if not r.get("exhausted"):
+        if st.button("Show 8 more artists", key="nextbatch", use_container_width=True):
+            show_more(data)
+            st.rerun()
+    else:
+        st.markdown(
+            "<div class='oob-why'>That's every artist we can link to your picks for these "
+            "answers. Try another distance or tier for more.</div>",
+            unsafe_allow_html=True,
+        )
 
     stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     if stones:

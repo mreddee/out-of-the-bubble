@@ -223,6 +223,22 @@ p, li { line-height: 1.5; }
 .oob-node.oob-here .oob-node-role { color: var(--oob-red); }
 .oob-node-name { font-weight: 700; font-size: 1.02rem; color: var(--oob-black);
                  letter-spacing: -0.01em; overflow-wrap: break-word; hyphens: auto; }
+/* a shared audience's name opens its listen links (a closed <details>, so no script) */
+.oob-node-more summary { list-style: none; cursor: pointer; display: inline; }
+.oob-node-more summary::-webkit-details-marker { display: none; }
+.oob-nowrap { white-space: nowrap; }
+.stApp .oob-node-more summary .oob-nowrap { font-weight: 700; }  /* .stApp span is 500 */
+.oob-node-more summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.oob-caret { display: inline-block; width: 0.42em; height: 0.42em; margin: 0 0 0.18em 0.4em;
+             border-right: 2px solid var(--oob-muted); border-bottom: 2px solid var(--oob-muted);
+             transform: rotate(45deg); vertical-align: middle; transition: transform 0.15s; }
+.oob-node-more[open] .oob-caret { transform: rotate(-135deg); margin-bottom: -0.1em; }
+.oob-node-links { display: flex; flex-direction: column; margin-top: 0.35rem;
+                  border-left: 2px solid var(--oob-black); }
+.stApp .oob-node-links a { color: var(--oob-black) !important; font-size: 0.85rem;
+  font-weight: 500; text-decoration: none; padding: 0.3rem 0 0.3rem 0.6rem; min-height: 1.9rem;
+  box-sizing: border-box; }
+.stApp .oob-node-links a:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* bottom band: the feedback row (a Streamlit columns block inside the card) */
 /* Streamlit gives markdown blocks a -1rem bottom margin, which pulled the feedback row up
    against the trail band: cancel it inside the card so the row sits centered in its band */
@@ -368,18 +384,40 @@ def cover(artist_id: int, name: str) -> str:
 TRAIL_ROLES = ("You picked", "Shared audience", "Suggested")
 
 
-def trail(names: list[str]) -> str:
+def _links_html(links: dict[str, str]) -> str:
+    return "".join(
+        f"<a href='{escape(url)}' target='_blank' rel='noopener'>{escape(n)}</a>"
+        for n, url in links.items()
+    )
+
+
+def trail(names: list[str], links: list[dict[str, str] | None] | None = None) -> str:
     """The path as a line with nodes: hollow for your artist and the shared audiences, the
     red dot for the suggestion. Nodes sit at the start of equal columns, so with three of them
-    they fall at 0, 1/3 and 2/3 of the line, which runs on to the right edge."""
+    they fall at 0, 1/3 and 2/3 of the line, which runs on to the right edge.
+
+    ``links`` (one entry per node, None = plain name) turns a shared audience's name into a
+    closed ``<details>``: a tap opens its Spotify / YouTube / ... links under it, no script."""
     nodes = []
     for i, name in enumerate(names):
         last = i == len(names) - 1
         role = TRAIL_ROLES[0] if i == 0 else TRAIL_ROLES[2] if last else TRAIL_ROLES[1]
+        node_links = links[i] if links and 0 < i < len(names) - 1 else None
+        if node_links:
+            # the caret stays on the line of the last word, never alone on a new line
+            head, _, tail = name.rpartition(" ")
+            label = (
+                "<details class='oob-node-more'><summary class='oob-node-name' "
+                f"title='Listen to {escape(name)}'>{escape(head + ' ' if head else '')}"
+                f"<span class='oob-nowrap'>{escape(tail)}"
+                "<span class='oob-caret' aria-hidden='true'></span></span></summary>"
+                f"<div class='oob-node-links'>{_links_html(node_links)}</div></details>"
+            )
+        else:
+            label = f"<div class='oob-node-name'>{escape(name)}</div>"
         nodes.append(
             f"<div class='oob-node{' oob-here' if last else ''}'><div class='oob-node-dot'></div>"
-            f"<div class='oob-node-role'>{role}</div>"
-            f"<div class='oob-node-name'>{escape(name)}</div></div>"
+            f"<div class='oob-node-role'>{role}</div>{label}</div>"
         )
     return (
         "<div class='oob-why-band'>"
@@ -395,10 +433,11 @@ def artist_card(
     meta: str,
     links: dict[str, str],
     path: list[str] | None = None,
+    path_links: list[dict[str, str] | None] | None = None,
 ) -> str:
     """Top band (cover, red number, name, meta, "Listen on Spotify" and the other links) and,
-    when a path is given, the band with the trail. ``links`` maps service name -> URL, the
-    first one being the main button."""
+    when a path is given, the band with the trail (``path_links``: see ``trail``). ``links``
+    maps service name -> URL, the first one being the main button."""
     (main_name, main_url), *others = links.items()
     alt = " · ".join(
         f"<a href='{escape(url)}' target='_blank' rel='noopener'>{escape(n)}</a>"
@@ -414,7 +453,7 @@ def artist_card(
         f"<a class='oob-listen-btn' href='{escape(main_url)}' target='_blank' rel='noopener'>"
         f"<span class='oob-dot'></span>Listen on {escape(main_name)}</a>"
         f"<div class='oob-alt'>or {alt}</div></div></div>"
-        + (trail(path) if path else "")
+        + (trail(path, path_links) if path else "")
         + "</div>"
     )
 

@@ -51,7 +51,10 @@ For example, starting from **Charli xcx, Caroline Polachek and SOPHIE**, tier `n
 | far | PZZS | 73 | SOPHIE → Koreless → FKOFF1963 → PZZS | 0.522 × 0.515 × 0.870 |
 
 In the app each suggestion shows its trail: *You picked* SOPHIE → *Shared audience* Hannah
-Diamond → *Suggested* Joey LaBeija. Two more cases are handled explicitly:
+Diamond → *Suggested* Joey LaBeija. Tap a shared audience's name to open its Spotify, YouTube,
+Bandcamp and MusicBrainz links. **Show 8 more artists**, under the list, adds the next eight
+for the same answers, never one already shown, until no linked artist is left. A few more cases
+are handled explicitly:
 
 - **Very popular picks.** Bob Dylan's and Queen's 100 nearest neighbours are all mainstream, so
   `near` alone would give one suggestion or none; the list is then **topped up with artists one
@@ -59,6 +62,9 @@ Diamond → *Suggested* Joey LaBeija. Two more cases are handled explicitly:
 - **Stepping stones.** In `sideways` and `far` the artist in the middle of a trail is excluded on
   purpose (it is one hop closer: it belongs to `near`). When it is in your tier it is still
   listed at the end of the page, as a stepping stone.
+- **Namesakes.** MusicBrainz has several artists with the same name (a second "Aphex Twin");
+  listens credited to the wrong one make them neighbours, so a namesake of your artists is
+  never a step nor a suggestion.
 
 ## How it works, in one page
 

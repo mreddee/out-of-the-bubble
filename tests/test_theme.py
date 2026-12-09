@@ -54,3 +54,15 @@ def test_cover_is_a_black_square_with_initials() -> None:
     assert cover(3, "Lucio Dalla") == "<div class='oob-cover' aria-hidden='true'>LD</div>"
     assert step_header(2, "Far").startswith("<div class='oob-step'><span class='oob-step-num'>2<")
     assert "oob-step-num" not in step_header(None, "Far")
+
+
+def test_shared_audiences_open_their_listen_links() -> None:
+    links = [None, {"Spotify": "https://s/?q=B", "YouTube": "https://y/?q=B"}, None]
+    html = trail(["A", "B<i>", "C"], links)
+    assert html.count("<details class='oob-node-more'>") == 1  # only the shared audience
+    assert "B&lt;i&gt;" in html and "<i>" not in html
+    two_words = trail(["A", "Massive Attack", "C"], links)
+    assert "Massive <span class='oob-nowrap'>Attack<span class='oob-caret'" in two_words
+    assert "href='https://s/?q=B'" in html and "href='https://y/?q=B'" in html
+    assert "<details" not in trail(["A", "B", "C"])  # no links: plain names
+    assert "<details" not in trail(["A", "C"], [{"Spotify": "x"}, {"Spotify": "y"}])
