@@ -372,15 +372,36 @@ class ServingData:
         popularity), so the other words of the query act as anchors: spellings found in names
         that also contain another query word ("lucio" -> Lucio Dalla, Lucio Battisti) come
         first, then the closest and most listened. A word kept as typed counts as a candidate
-        too, so a word still being typed ("dall") is not forced into a correction.
+        too, so a word still being typed ("dall") is not forced into a correction. When every
+        word is real but misspelled ("luccio dala"), a second round anchors on the respellings.
         """
+        vocabulary, popularity = self._vocabulary
+        words = q.split()
+        # Two rounds: a word anchors the others with its spelling as typed and, in the second
+        # round, with its candidate respellings too. Both words of "luccio dala" are real
+        # (Natalie Di Luccio, Dala), so only "lucio" (a respelling) leads "dala" to "dalla".
+        groups = [{w} & popularity.keys() for w in words]
+        for _ in range(2):
+            options = self._options(words, self._cooccurring(groups))
+            groups = [g | {w for w, d, _ in o if d} for g, o in zip(groups, options, strict=True)]
+        combos = sorted(
+            (c for c in itertools.product(*options) if any(d for _, d, _ in c)),
+            key=lambda c: (
+                sum(d for _, d, _ in c) - sum(a for _, _, a in c),
+                -sum(popularity.get(w, 0.0) for w, _, _ in c),
+            ),
+        )
+        return [" ".join(w for w, _, _ in c) for c in combos[:MAX_CORRECTIONS]]
+
+    def _options(
+        self, words: list[str], anchored: list[set[str]]
+    ) -> list[list[tuple[str, int, int]]]:
+        """Per query word: (spelling, typos, anchored) candidates, best first."""
         from rapidfuzz import process
         from rapidfuzz.distance import OSA
 
         vocabulary, popularity = self._vocabulary
-        words = q.split()
-        anchored = self._cooccurring(words)
-        options: list[list[tuple[str, int, int]]] = []  # per word: (spelling, typos, anchored)
+        options: list[list[tuple[str, int, int]]] = []
         for i, word in enumerate(words):
             if len(word) < MIN_TYPO_WORD:
                 options.append([(word, 0, 0)])
@@ -408,22 +429,22 @@ class ServingData:
             j = bisect.bisect_left(vocabulary, word)
             as_typed = j < len(vocabulary) and vocabulary[j].startswith(word)
             options.append(([(word, 0, 0)] if as_typed else []) + ranked)
-        combos = sorted(
-            (c for c in itertools.product(*options) if any(d for _, d, _ in c)),
-            key=lambda c: (
-                sum(d for _, d, _ in c) - sum(a for _, _, a in c),
-                -sum(popularity.get(w, 0.0) for w, _, _ in c),
-            ),
-        )
-        return [" ".join(w for w, _, _ in c) for c in combos[:MAX_CORRECTIONS]]
+        return options
 
-    def _cooccurring(self, words: list[str]) -> list[set[str]]:
-        """For each query word that is a real word, the words of the names containing it."""
-        _, popularity = self._vocabulary
-        anchors = [(i, f" {w} ") for i, w in enumerate(words) if w in popularity]
-        out: list[set[str]] = [set() for _ in words]
-        if len(words) < 2 or not anchors:
+    def _cooccurring(self, groups: list[set[str]]) -> list[set[str]]:
+        """For each query word, the words of the names containing one of its spellings."""
+        out: list[set[str]] = [set() for _ in groups]
+        anchors = set().union(*groups)
+        if len(groups) < 2 or not anchors:
             return out
+        for k in self.search_keys:
+            names = k.words.split()
+            if anchors.isdisjoint(names):
+                continue
+            for i, group in enumerate(groups):
+                if not group.isdisjoint(names):
+                    out[i].update(names)
+        return out
         for k in self.search_keys:
             for i, padded in anchors:
                 if padded in k.words:

@@ -94,6 +94,18 @@ def test_artists_related_to_a_seed_are_never_suggested() -> None:
     assert 3 not in ids(got) and set(ids(at(got, 2))) == {4, 5}
 
 
+def test_namesakes_of_a_seed_are_neither_steps_nor_suggestions() -> None:
+    # 1 is another artist called like the seed ("Aphex Twin" twice in MusicBrainz): sideways
+    # must not explain 3 and 4 as "A0 > A0 > ...", and 12 (also a namesake) is never suggested
+    artists = dict(ARTISTS)
+    artists[1] = ArtistInfo(1, "x", "a0", 100, "mainstream")
+    artists[12] = ArtistInfo(12, "y", "A0", 100, "niche")
+    got = recommend([0], "sideways", "niche", neighbors_of, artists)
+    assert all(1 not in s.path for s in got) and 12 not in ids(got)
+    assert set(ids(at(got, 2))) == {5}
+    assert 12 not in ids(recommend([0], "near", "niche", neighbors_of, artists))
+
+
 def test_mmr_avoids_near_duplicates() -> None:
     got = recommend([0], "near", "niche", neighbors_of, ARTISTS, k=2)
     # 10 and 11 have the best scores but are 0.95 similar: 11 gains 0.69 - 0.3 * 0.95 = 0.405,
@@ -139,6 +151,9 @@ def test_explain_uses_a_bridge_for_direct_suggestions() -> None:
     [s] = [s for s in recommend([0], "near", "niche", nbrs, artists) if s.artist_id == 9]
     path, text = explain(s, [0], artists, nbrs)
     assert path == (0, 1, 9) and "A1" in text and "A9" in text
+    # when 1 is a seed too, "You picked A0, shared audience A1" would read wrong: no bridge
+    path, _ = explain(s, [0, 1], artists, nbrs)
+    assert path in ((0, 9), (1, 9))
 
 
 def test_serving_data_from_folder(tmp_path: Path) -> None:
@@ -281,6 +296,8 @@ def test_search_tolerates_typos() -> None:
             ("Radiohead", 25287),
             ("Daya", 5000),
             ("Gala", 3000),
+            ("Dala", 2000),
+            ("Natalie Di Luccio", 100),
         ]
     )
     names = lambda q: [a.name for a in data.search(q, limit=3)]  # noqa: E731
@@ -291,7 +308,10 @@ def test_search_tolerates_typos() -> None:
     assert names("pino danielle")[0] == "Pino Daniele"
     # "dala" is closer to popular words (daya, gala): "lucio" anchors it to "dalla".
     assert names("lucio dala")[0] == "Lucio Dalla"
-    assert names("lucio") == ["Lucio Battisti", "Lucio Dalla"]  # no correction when it matches
+    # both words are real ones (Natalie Di Luccio, Dala): a respelling anchors the other
+    assert names("luccio dala")[0] == "Lucio Dalla"
+    # real matches first, respellings after them ("luccio")
+    assert names("lucio")[:2] == ["Lucio Battisti", "Lucio Dalla"]
     assert names("zzzzzz") == []
 
 

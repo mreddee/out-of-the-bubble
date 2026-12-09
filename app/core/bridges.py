@@ -11,7 +11,7 @@ are not symmetric (B can be in C's list without C being in B's).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass
 
 Neighbors = Mapping[str, Mapping[str, float]]
@@ -42,16 +42,21 @@ def similarity(neighbors: Neighbors, a: str, b: str) -> float | None:
 
 
 def best_bridge(
-    seed: str, candidate: str, neighbors: Neighbors, min_similarity: float = 0.0
+    seed: str,
+    candidate: str,
+    neighbors: Neighbors,
+    min_similarity: float = 0.0,
+    exclude: Container[str] = (),
 ) -> Bridge | None:
     """The strongest seed -> via -> candidate path, or None if there is none.
 
-    Both hops must be above ``min_similarity``. Ties are broken by the via id, so the result is
-    deterministic.
+    Both hops must be above ``min_similarity``; ``via`` is never in ``exclude`` (e.g. the other
+    seeds: "You picked A, shared audience B" reads wrong when B was picked too). Ties are
+    broken by the via id, so the result is deterministic.
     """
     best: Bridge | None = None
     for via, seed_via in neighbors.get(seed, {}).items():
-        if via in (seed, candidate) or seed_via <= min_similarity:
+        if via in (seed, candidate) or via in exclude or seed_via <= min_similarity:
             continue
         via_candidate = similarity(neighbors, via, candidate)
         if via_candidate is None or via_candidate <= min_similarity:
@@ -67,12 +72,19 @@ def best_bridge(
 
 
 def best_bridge_from_seeds(
-    seeds: Iterable[str], candidate: str, neighbors: Neighbors, min_similarity: float = 0.0
+    seeds: Iterable[str],
+    candidate: str,
+    neighbors: Neighbors,
+    min_similarity: float = 0.0,
+    exclude: Container[str] | None = None,
 ) -> Bridge | None:
-    """The strongest bridge to ``candidate`` from any of the user's seed artists."""
+    """The strongest bridge to ``candidate`` from any of the user's seed artists, never through
+    another seed (or what ``exclude`` lists instead)."""
+    seeds = list(seeds)
+    blocked = set(seeds) if exclude is None else exclude
     bridges = [
         b
         for seed in seeds
-        if (b := best_bridge(seed, candidate, neighbors, min_similarity)) is not None
+        if (b := best_bridge(seed, candidate, neighbors, min_similarity, blocked)) is not None
     ]
     return max(bridges, key=lambda b: (b.strength, b.seed, b.via), default=None)

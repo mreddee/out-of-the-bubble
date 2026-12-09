@@ -26,7 +26,7 @@ similarity}) and ``artists`` (artist id -> ArtistInfo); ties are broken by artis
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Container, Iterable, Mapping
 from dataclasses import dataclass
 
 from app.core.bridges import best_bridge_from_seeds
@@ -78,14 +78,31 @@ def _top(neighbors: Mapping[int, float], n: int) -> list[tuple[int, float]]:
     return sorted(neighbors.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
 
 
+class _Blocked:
+    """The seeds and their namesakes: MusicBrainz has several artists with the same name
+    (a second "Aphex Twin", a 60s "Nirvana"), and listens credited to the wrong one make them
+    neighbors. A path through a namesake ("Aphex Twin > Aphex Twin") explains nothing."""
+
+    def __init__(self, seeds: Collection[int], artists: Mapping[int, ArtistInfo]) -> None:
+        self.ids = set(seeds)
+        self.names = {artists[s].name.casefold() for s in seeds if s in artists}
+        self.artists = artists
+
+    def __contains__(self, artist_id: object) -> bool:
+        if artist_id in self.ids:
+            return True
+        info = self.artists.get(artist_id)  # type: ignore[arg-type]
+        return info is not None and info.name.casefold() in self.names
+
+
 def _paths_from(
-    seed: int, hops: int, neighbors_of: NeighborsOf, blocked: Collection[int]
+    seed: int, hops: int, neighbors_of: NeighborsOf, blocked: Container[int]
 ) -> dict[int, tuple[tuple[int, ...], tuple[float, ...]]]:
     """Best path (by product of similarities) from ``seed`` to every node at exactly ``hops``.
 
     Intermediate hops follow the top BEAM neighbors with similarity >= MIN_HOP_SIMILARITY; the
     last hop uses the full neighbor list (still above the threshold when hops > 1). Paths never
-    revisit a node nor pass through ``blocked`` (the seeds).
+    revisit a node nor pass through ``blocked`` (the seeds and their namesakes).
     """
     frontier = {seed: ((seed,), ())}
     for hop in range(1, hops + 1):
@@ -222,12 +239,19 @@ def _candidates(
 ) -> tuple[dict[int, float], dict[int, tuple[tuple[int, ...], tuple[float, ...]]]]:
     """Scores and strongest path of the tier's artists exactly ``hops`` away (steps 1-4)."""
     too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
+    blocked = _Blocked(seeds, artists)
     scores: dict[int, float] = {}
     best_path: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
     for seed in seeds:
-        for node, (path, sims) in _paths_from(seed, hops, neighbors_of, seeds).items():
+        for node, (path, sims) in _paths_from(seed, hops, neighbors_of, blocked).items():
             info = artists.get(node)
-            if node in excluded or node in too_close or info is None or info.tier != tier:
+            if (
+                node in excluded
+                or node in blocked
+                or node in too_close
+                or info is None
+                or info.tier != tier
+            ):
                 continue
             strength = _product(sims)
             scores[node] = scores.get(node, 0.0) + strength
@@ -288,15 +312,17 @@ def explain(
     list passes its own numbering so that 8 suggestions get 8 different sentences.
 
     For ``near`` suggestions (a direct link) a bridge through one intermediate artist is shown
-    when there is one, because "A -> B -> C" explains more than "A -> C".
+    when there is one, because "A -> B -> C" explains more than "A -> C". The bridge is never
+    another seed nor a namesake of one.
     """
+    seeds = list(seeds)
     path = suggestion.path
     if len(path) == 2:
         candidate = path[1]
         table = dict(neighbors_of(set(seeds) | {candidate}))
         vias = {v for s in seeds for v in table.get(s, {})}
         table.update(neighbors_of(vias))
-        bridge = best_bridge_from_seeds(seeds, candidate, table)
+        bridge = best_bridge_from_seeds(seeds, candidate, table, exclude=_Blocked(seeds, artists))
         if bridge is not None:
             path = (bridge.seed, bridge.via, bridge.candidate)
     names = [artists[a].name if a in artists else str(a) for a in path]
