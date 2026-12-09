@@ -47,7 +47,7 @@ p, li { line-height: 1.5; }
 
 /* ---------------------------------------------------------------- header: the logo */
 .oob-hero { margin: 0 0 0.4rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--oob-rule); }
-.oob-logo { display: block; width: min(520px, 100%); height: auto; overflow: visible; }
+.oob-logo { display: block; width: min(580px, 100%); height: auto; overflow: visible; }
 .stApp .oob-logo text { font-family: "Inter", sans-serif !important; font-weight: 800; }
 .stApp .oob-hero p.oob-tagline {
   margin: 0.9rem 0 0; color: var(--oob-black); font-size: 1rem !important; line-height: 1.4;
