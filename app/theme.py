@@ -47,7 +47,7 @@ p, li { line-height: 1.5; }
 
 /* ---------------------------------------------------------------- header: the logo */
 .oob-hero { margin: 0 0 0.4rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--oob-rule); }
-.oob-logo { display: block; width: min(470px, 100%); height: auto; overflow: visible; }
+.oob-logo { display: block; width: min(520px, 100%); height: auto; overflow: visible; }
 .stApp .oob-logo text { font-family: "Inter", sans-serif !important; font-weight: 800; }
 .stApp .oob-hero p.oob-tagline {
   margin: 0.9rem 0 0; color: var(--oob-black); font-size: 1rem !important; line-height: 1.4;
@@ -303,7 +303,9 @@ def _mark(ring: str) -> str:
         f"<circle cx='208' cy='260' r='128' fill='none' stroke='{ring}' stroke-width='9'/>"
         f"<g fill='{RED}'><ellipse cx='387' cy='151' rx='30' ry='21' "
         "transform='rotate(-25 387 151)'/>"
-        "<rect x='409' y='54' width='12' height='92' rx='6'/></g>"
+        # stem: rounded top only; its right edge is tangent to the head at its rightmost
+        # point (415.6, 145), where the stem ends, so the two join without a step
+        "<path d='M404 145V60a5.8 5.8 0 0 1 11.6 0V145Z'/></g>"
     )
 
 
