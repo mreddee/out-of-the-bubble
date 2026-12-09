@@ -314,7 +314,8 @@ def logo() -> str:
 
 
 TAGLINE = (
-    "Lesser-known artists connected to what you love, and <b>why</b> each one is suggested."
+    "Discover the artists your algorithm rarely shows you, and <b>why</b> they fit your taste."
+    "<br>Pick a few you love, choose how far to go."
     "<br>No account needed."
 )
 
