@@ -46,12 +46,13 @@ For example, starting from **Charli xcx, Caroline Polachek and SOPHIE**, tier `n
 
 | Distance | Suggestion | Listeners | Bridge | Similarity of each hop |
 |---|---|---:|---|---|
-| near | Life Sim | 151 | SOPHIE → *(Finn Keane)* → Life Sim | 0.435 (direct) |
+| near | Life Sim | 151 | SOPHIE → Life Sim | 0.435 (direct) |
 | sideways | Joey LaBeija | 142 | SOPHIE → Hannah Diamond → Joey LaBeija | 0.604 × 0.596 |
 | far | PZZS | 73 | SOPHIE → Koreless → FKOFF1963 → PZZS | 0.522 × 0.515 × 0.870 |
 
-In the app each suggestion shows its trail: *You picked* SOPHIE → *Shared audience* Hannah
-Diamond → *Suggested* Joey LaBeija. Tap a shared audience's name to open its Spotify, YouTube,
+In the app each suggestion shows its real trail, from the artist that produced it: *You
+picked* SOPHIE → *Suggested* Life Sim for `near`, *You picked* SOPHIE → *Shared audience*
+Hannah Diamond → *Suggested* Joey LaBeija for `sideways`. Tap a shared audience's name to open its Spotify, YouTube,
 Bandcamp and MusicBrainz links. **Show 8 more artists**, under the list, adds the next eight
 for the same answers, never one already shown, until no linked artist is left. A few more cases
 are handled explicitly:

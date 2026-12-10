@@ -374,7 +374,7 @@ def screen_results(data: ServingData) -> None:
 
     for position, s in enumerate(r["items"], 1):
         a = data.artists[s.artist_id]
-        path, _ = explain(s, r["seeds"], data.artists, data.neighbors_of)
+        path, _ = explain(s, data.artists)
         with st.container(border=True):
             st.markdown(
                 theme.artist_card(

@@ -29,8 +29,6 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Container, Iterable, Mapping
 from dataclasses import dataclass
 
-from app.core.bridges import best_bridge_from_seeds
-
 NeighborsOf = Callable[[Iterable[int]], Mapping[int, Mapping[int, float]]]
 
 HOPS = {"near": 1, "sideways": 2, "far": 3}
@@ -301,30 +299,21 @@ def _mmr(
 
 def explain(
     suggestion: Suggestion,
-    seeds: Iterable[int],
     artists: Mapping[int, ArtistInfo],
-    neighbors_of: NeighborsOf,
     variant: int | None = None,
 ) -> tuple[tuple[int, ...], str]:
     """The path to show and a one-line explanation in plain English.
 
+    The path is the real one, from the seed that produced the suggestion: two nodes for
+    ``near`` (You picked -> Suggested), three or four for ``sideways`` and ``far`` and for the
+    artists one step further that top up a short list. A direct link is never replaced by a
+    bridge, so the distance knob stays visible and every card keeps its seed (see the per-seed
+    quotas in ``recommend``).
+
     ``variant`` picks the sentence template (default: the suggested artist's id); a results
     list passes its own numbering so that 8 suggestions get 8 different sentences.
-
-    For ``near`` suggestions (a direct link) a bridge through one intermediate artist is shown
-    when there is one, because "A -> B -> C" explains more than "A -> C". The bridge is never
-    another seed nor a namesake of one.
     """
-    seeds = list(seeds)
     path = suggestion.path
-    if len(path) == 2:
-        candidate = path[1]
-        table = dict(neighbors_of(set(seeds) | {candidate}))
-        vias = {v for s in seeds for v in table.get(s, {})}
-        table.update(neighbors_of(vias))
-        bridge = best_bridge_from_seeds(seeds, candidate, table, exclude=_Blocked(seeds, artists))
-        if bridge is not None:
-            path = (bridge.seed, bridge.via, bridge.candidate)
     names = [artists[a].name if a in artists else str(a) for a in path]
     return path, explanation(names, suggestion.artist_id if variant is None else variant)
 

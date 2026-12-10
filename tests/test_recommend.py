@@ -160,16 +160,31 @@ def test_deterministic_and_validated() -> None:
         recommend([0], "near", "mainstream", neighbors_of, ARTISTS)
 
 
-def test_explain_uses_a_bridge_for_direct_suggestions() -> None:
-    edges = {0: {1: 0.9, 9: 0.3}, 1: {9: 0.8}, 9: {}}
-    artists = {a: ArtistInfo(a, "x", f"A{a}", 1, "niche") for a in (0, 1, 9)}
+def test_explain_shows_the_real_path_from_the_seed_that_produced_it() -> None:
+    # 9 is a direct neighbor of seed 0 and also reachable through 1: near shows 0 -> 9, never
+    # a bridge (it would make near look like sideways), and never another seed's path
+    edges = {0: {1: 0.9, 9: 0.3}, 1: {9: 0.8}, 2: {1: 0.9}, 9: {}}
+    artists = {a: ArtistInfo(a, "x", f"A{a}", 1, "niche") for a in (0, 1, 2, 9)}
+    artists[1] = ArtistInfo(1, "x", "A1", 1, "mainstream")
     nbrs = lambda xs: {a: edges[a] for a in xs if a in edges}  # noqa: E731
-    [s] = [s for s in recommend([0], "near", "niche", nbrs, artists) if s.artist_id == 9]
-    path, text = explain(s, [0], artists, nbrs)
-    assert path == (0, 1, 9) and "A1" in text and "A9" in text
-    # when 1 is a seed too, "You picked A0, shared audience A1" would read wrong: no bridge
-    path, _ = explain(s, [0, 1], artists, nbrs)
-    assert path in ((0, 9), (1, 9))
+    [s] = [s for s in recommend([0, 2], "near", "niche", nbrs, artists) if s.artist_id == 9]
+    path, text = explain(s, artists)
+    assert path == (0, 9) and "A0" in text and "A9" in text and "A1" not in text
+    assert text in [t.format(a="A0", c="A9") for t in DIRECT_TEMPLATES]
+
+
+def test_explain_keeps_the_longer_path_of_a_topped_up_suggestion() -> None:
+    # near from 0 has no niche direct neighbor (1 and 2 are mainstream): the list is topped up
+    # with artists two hops away, and they keep their three-node path
+    got = recommend(
+        [0],
+        "near",
+        "niche",
+        neighbors_of,
+        {**ARTISTS, **{a: ArtistInfo(a, "x", f"A{a}", 100, "mainstream") for a in (10, 11, 12)}},
+    )
+    assert got and all(len(explain(s, ARTISTS)[0]) == 3 for s in got[:3])
+    assert explain(got[0], ARTISTS)[0] == got[0].path
 
 
 def test_serving_data_from_folder(tmp_path: Path) -> None:
