@@ -30,8 +30,9 @@ streaming service.
 1. **No account, 30 seconds** — pick 3–5 artists you love. Search forgives punctuation, accents
    and typos and knows MusicBrainz aliases: `alt j` finds alt‐J, `dalla` and `luccio dala` find
    Lucio Dalla, `방탄소년단` finds BTS.
-2. **How far to go** — `near` (same sound world), `sideways` (neighbouring genres) or `far`
-   (surprise me, with a thread).
+2. **How far to go** — `near` (played by the same fans), `sideways` (via an artist their fans
+   love) or `far` (a longer chain of fans). Distance is measured in shared audiences, not in
+   sound or genre.
 3. **How unknown** — `less known` (*known in their scene*, 200–999 listeners), `niche` (*a small,
    devoted following*, 50–199) or `hidden gems` (*barely discovered yet*, 20–49). The app
    describes tiers in words: our listener counts come from ListenBrainz users and would not

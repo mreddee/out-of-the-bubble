@@ -39,10 +39,12 @@ from app.core.recommend import (  # noqa: E402
 from app.db import Feedback, new_session_id, save_feedback  # noqa: E402
 
 DEFAULT_REPO = "Eddeee/out-of-the-bubble-data"
+# The model only measures shared audiences (NPMI of co-listening), not sound or genre: the
+# captions say so, they never promise a "similar sound".
 DISTANCES = {
-    "near": ("Near", "same sound world"),
-    "sideways": ("Sideways", "neighbouring genres"),
-    "far": ("Far", "surprise me, with a thread"),
+    "near": ("Near", "played by the same fans"),
+    "sideways": ("Sideways", "via an artist their fans love"),
+    "far": ("Far", "a longer chain of fans"),
 }
 TIER_LABELS = {
     # no listener counts: ours come from ListenBrainz users and would not match any

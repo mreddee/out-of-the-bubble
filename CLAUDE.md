@@ -38,7 +38,7 @@ ListenBrainz Weekly Exploration / LB Radio (motore Troi), Discover Weekly, Gnoos
 
 **Schermata 1 — Domande**
 1. *Scegli 3–5 artisti che ami* — autocompletamento su un indice locale di artisti (MBID MusicBrainz). Obbligatoria.
-2. *Quanto vuoi allontanarti?* — `near` (stesso mondo sonoro) / `sideways` (generi confinanti) / `far` (sorprendimi, con un filo logico). Obbligatoria.
+2. *Quanto vuoi allontanarti?* — `near` (*played by the same fans*: pubblico in comune diretto) / `sideways` (*via an artist their fans love*: un artista intermedio) / `far` (*a longer chain of fans*: due intermedi). Obbligatoria. Le descrizioni parlano di pubblico condiviso, non di suono o di generi: NPMI misura solo il co-ascolto (10/12/2026; prima "same sound world" / "neighbouring genres" promettevano una vicinanza sonora che il modello non misura).
 3. *Quanto devono essere sconosciuti?* — `less_known` / `niche` / `hidden_gems`. Obbligatoria.
 4. *Facoltativa:* username **Last.fm** o **ListenBrainz** → abilita l'esclusione degli artisti già noti e il riepilogo dopo 4 settimane.
 
