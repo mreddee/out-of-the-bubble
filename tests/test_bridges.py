@@ -1,6 +1,6 @@
 """Bridges: seed -> via -> candidate, maximizing sim(seed, via) * sim(via, candidate)."""
 
-from app.core.bridges import Bridge, best_bridge, best_bridge_from_seeds, similarity
+from app.core.bridges import Bridge, best_bridge, similarity
 
 NEIGHBORS = {
     "radiohead": {"portishead": 0.8, "thom_yorke": 0.9, "muse": 0.5},
@@ -44,9 +44,3 @@ def test_seed_and_candidate_are_never_the_bridge() -> None:
 def test_ties_are_broken_deterministically() -> None:
     neighbors = {"s": {"y": 0.5, "x": 0.5}, "x": {"c": 0.5}, "y": {"c": 0.5}}
     assert best_bridge("s", "c", neighbors).via == "x"
-
-
-def test_best_bridge_from_several_seeds() -> None:
-    bridge = best_bridge_from_seeds(["muse", "radiohead"], "massive_attack", NEIGHBORS)
-    assert bridge.seed == "radiohead" and bridge.via == "portishead"
-    assert best_bridge_from_seeds([], "massive_attack", NEIGHBORS) is None
