@@ -8,6 +8,7 @@ from app.theme import (
     initials,
     results_title,
     shortfall_note,
+    show_label,
     step_header,
     trail,
 )
@@ -83,3 +84,11 @@ def test_short_and_empty_lists_say_why() -> None:
     assert results_title("Your {n} artists", 1) == "Your 1 artist"
     assert results_title("More like X", 3) == "More like X"
     assert results_title("Your {n} artists", 0) == "No artists at this distance"
+
+
+def test_buttons_show_the_real_number_of_artists() -> None:
+    assert show_label(8) == "Show me 8 artists" and show_label(1) == "Show me 1 artist"
+    assert show_label(3, more=True) == "Show 3 more artists"
+    assert show_label(1, more=True) == "Show 1 more artist"
+    assert show_label(None) == "Show me artists"  # fewer than 3 picks: not counted yet
+    assert show_label(0) == "No artists here: see why"

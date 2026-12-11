@@ -496,6 +496,17 @@ def shortfall_note(n: int, distance: str, tier: str, missing: list[str]) -> str:
     return f"<div class='oob-why'>{escape(text)} Try another distance or tier:</div>"
 
 
+def show_label(n: int | None, more: bool = False) -> str:
+    """The real number on the buttons: "Show me 8 artists", "Show me 1 artist", "Show 3 more
+    artists". ``None`` = not known yet (fewer than 3 picks); 0 = nothing at this distance."""
+    if n is None:
+        return "Show me artists"
+    if n == 0:
+        return "No artists here: see why"
+    noun = "artist" if n == 1 else "artists"
+    return f"Show {n} more {noun}" if more else f"Show me {n} {noun}"
+
+
 def results_title(template: str, n: int) -> str:
     """ "Your {n} artists" -> "Your 5 artists" / "Your 1 artist"; no artists at all gets its
     own title."""

@@ -212,7 +212,8 @@ def screen_questions(data: ServingData) -> None:
 
     st.write("")
     ready = MIN_SEEDS <= len(seeds) <= MAX_SEEDS
-    if st.button("Show me 8 artists", type="primary", disabled=not ready, key="go"):
+    n = available(data, list(seeds), distance, tier) if ready else None
+    if st.button(theme.show_label(n), type="primary", disabled=not ready, key="go"):
         run(data, list(seeds), distance, tier, title="Your {n} artists")
         st.rerun()
     if not ready:
@@ -220,6 +221,27 @@ def screen_questions(data: ServingData) -> None:
 
 
 # --------------------------------------------------------------------------- screen 2
+
+
+def available(data: ServingData, seeds: list[int], distance: str, tier: str) -> int:
+    """How many artists (at most 8) these answers give: the number on the "Show me" button.
+    The same count as ``run``, which tops a repeated search up with artists already shown.
+    Cached per answers, so ticking a radio does not search twice."""
+    key = (data.snapshot, tuple(sorted(seeds)), distance, tier)
+    counts = st.session_state.setdefault("counts", {})
+    if key not in counts:
+        known = set(st.session_state.seeds) | set(seeds)
+        found = recommend(
+            seeds,
+            distance,
+            tier,
+            data.neighbors_of,
+            data.artists,
+            exclude=known,
+            related=data.related,
+        )
+        counts[key] = len(found)
+    return counts[key]
 
 
 def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: str) -> None:
@@ -236,7 +258,6 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
 
     known = set(st.session_state.seeds) | set(seeds)
     items = suggest(set(st.session_state.shown) | known)
-    exhausted = len(items) < 8  # fewer new artists than a page: no "show more" either
     short = False
     if len(items) < 8:  # the same search again: top up with earlier ones, reshuffled
         everyone = suggest(known)  # same distance and tier: never another distance
@@ -251,12 +272,13 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
         "distance": distance,
         "tier": tier,
         "items": items,
-        "exhausted": exhausted,
+        "exhausted": True,  # set by prepare_next
         "short": short,
         "missing": [sd for sd in seeds if sd not in {s.seed for s in items}] if short else [],
-        "alternatives": full_alternatives(data, seeds, distance, tier, known) if exhausted else [],
+        "alternatives": [],
         "offset": st.session_state.round * 3,  # a different first sentence on every search
     }
+    prepare_next(data)
 
 
 def full_alternatives(
@@ -294,9 +316,29 @@ def try_buttons(data: ServingData, where: str) -> None:
             st.rerun()
 
 
+def prepare_next(data: ServingData) -> None:
+    """Compute the next page ahead, so its button shows the real number ("Show 3 more
+    artists"), and no button at all once the answers are used up."""
+    r = st.session_state.results
+    r["next"] = next_batch(data)
+    r["exhausted"] = not r["next"]
+    if r["exhausted"]:
+        known = set(st.session_state.seeds) | set(r["seeds"])
+        r["alternatives"] = full_alternatives(data, r["seeds"], r["distance"], r["tier"], known)
+
+
 def show_more(data: ServingData) -> None:
-    """Append the next 8 artists for the same answers, never one already shown in this session
-    (nor a stepping stone listed below the results). Fewer than 8 = the answers are used up."""
+    """Append the next page (computed ahead by ``prepare_next``)."""
+    r = st.session_state.results
+    batch = r["next"]
+    r["items"] = r["items"] + batch
+    st.session_state.shown |= {s.artist_id for s in batch}
+    prepare_next(data)
+
+
+def next_batch(data: ServingData) -> list[Suggestion]:
+    """The next 8 artists (or fewer) for the same answers, never one already shown in this
+    session (nor a stepping stone listed below the results)."""
     r = st.session_state.results
     stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     exclude = (
@@ -306,7 +348,7 @@ def show_more(data: ServingData) -> None:
         | set(r["seeds"])
         | set(stones)
     )
-    batch = recommend(
+    return recommend(
         r["seeds"],
         r["distance"],
         r["tier"],
@@ -315,12 +357,6 @@ def show_more(data: ServingData) -> None:
         exclude=exclude,
         related=data.related,
     )
-    r["items"] = r["items"] + batch
-    r["exhausted"] = len(batch) < 8
-    if r["exhausted"]:
-        known = set(st.session_state.seeds) | set(r["seeds"])
-        r["alternatives"] = full_alternatives(data, r["seeds"], r["distance"], r["tier"], known)
-    st.session_state.shown |= {s.artist_id for s in batch}
 
 
 def record(data: ServingData, s: Suggestion, position: int, value: str) -> None:
@@ -431,7 +467,8 @@ def screen_results(data: ServingData) -> None:
             feedback_row(data, s, position, a)
 
     if not r.get("exhausted"):
-        if st.button("Show 8 more artists", key="nextbatch", use_container_width=True):
+        label = theme.show_label(len(r["next"]), more=True)
+        if st.button(label, key="nextbatch", use_container_width=True):
             show_more(data)
             st.rerun()
     elif not r.get("short"):  # a short list already says so above the cards
