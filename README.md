@@ -71,6 +71,11 @@ cases are handled explicitly:
   then says why ("Only 5 hidden gems are one step from your picks… Nothing one step from
   Radiohead or Massive Attack") and offers **Try Sideways · Hidden gems →**-style buttons for
   the next distance or a better-known tier, only when they have a full list.
+- **Picks that gave nothing.** A full list can still come from only some of your picks. With
+  Charli xcx, Caroline Polachek and SOPHIE in *Near · Niche* all 8 come from SOPHIE, and the
+  app says so ("All from SOPHIE: no niche artist is one step from Charli xcx or Caroline
+  Polachek. To include them, try:"), with *Try* buttons only for the options that do include
+  those picks.
 - **Stepping stones.** In `sideways` and `far` the artist in the middle of a trail is excluded on
   purpose (it is one hop closer: it belongs to `near`). When it is in your tier it is still
   listed at the end of the page, as a stepping stone.
