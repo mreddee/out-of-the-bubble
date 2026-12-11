@@ -257,12 +257,15 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
         )
 
     known = set(st.session_state.seeds) | set(seeds)
-    items = suggest(set(st.session_state.shown) | known)
-    short = False
+    everyone = suggest(known)  # the first page ignoring repeats: same distance and tier
+    shown = set(st.session_state.shown) - known
+    items = suggest(shown | known) if shown else everyone
+    short = len(everyone) < 8  # this distance and tier have fewer than 8 artists at all
     if len(items) < 8:  # the same search again: top up with earlier ones, reshuffled
-        everyone = suggest(known)  # same distance and tier: never another distance
-        short = len(everyone) < 8  # this distance and tier have fewer than 8 artists at all
         items = refill(items, everyone, round_=st.session_state.round)
+    # picks with no artist at all at this distance and tier (with quotas, every pick that has
+    # one gets a slot on the first page)
+    missing = [sd for sd in seeds if sd not in {s.seed for s in everyone}] if everyone else []
     st.session_state.round += 1
     st.session_state.answers = {"distance": distance, "tier": tier}
     st.session_state.shown |= {s.artist_id for s in items}
@@ -274,36 +277,45 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
         "items": items,
         "exhausted": True,  # set by prepare_next
         "short": short,
-        "missing": [sd for sd in seeds if sd not in {s.seed for s in items}] if short else [],
+        "missing": missing,
+        "contributors": [sd for sd in seeds if sd not in missing],
         "alternatives": [],
+        # a full list from only some picks: alternatives that include the others
+        "missing_alternatives": full_alternatives(data, seeds, distance, tier, known, missing)
+        if missing and not short
+        else [],
         "offset": st.session_state.round * 3,  # a different first sentence on every search
     }
     prepare_next(data)
 
 
 def full_alternatives(
-    data: ServingData, seeds: list[int], distance: str, tier: str, known: set[int]
+    data: ServingData,
+    seeds: list[int],
+    distance: str,
+    tier: str,
+    known: set[int],
+    include: list[int] | None = None,
 ) -> list[tuple[str, str]]:
-    """The alternatives (see ``alternatives``) that have a full list of 8 for these picks."""
-    return [
-        (d, t)
-        for d, t in alternatives(distance, tier)
-        if len(
-            recommend(
-                seeds, d, t, data.neighbors_of, data.artists, exclude=known, related=data.related
-            )
+    """The alternatives (see ``alternatives``) worth a button: a full list of 8 for these
+    picks or, with ``include``, a list with artists from those picks."""
+    out = []
+    for d, t in alternatives(distance, tier):
+        got = recommend(
+            seeds, d, t, data.neighbors_of, data.artists, exclude=known, related=data.related
         )
-        == 8
-    ]
+        if (include and {s.seed for s in got} & set(include)) or (not include and len(got) == 8):
+            out.append((d, t))
+    return out
 
 
-def try_buttons(data: ServingData, where: str) -> None:
+def try_buttons(data: ServingData, where: str, options: list[tuple[str, str]]) -> None:
     """One button per alternative: the same picks with another distance or tier."""
     r = st.session_state.results
-    if not r["alternatives"]:
+    if not options:
         return
-    cols = st.columns(len(r["alternatives"]))
-    for col, (d, t) in zip(cols, r["alternatives"], strict=True):
+    cols = st.columns(len(options))
+    for col, (d, t) in zip(cols, options, strict=True):
         label = f"Try {DISTANCES[d][0]} · {TIER_LABELS[t][0]}"
         if col.button(
             label,
@@ -436,10 +448,24 @@ def screen_results(data: ServingData) -> None:
     if r.get("short"):  # fewer than 8 artists at this distance and tier, maybe none
         names = [data.artists[sd].name for sd in r["missing"]]
         st.markdown(
-            theme.shortfall_note(len(r["items"]), r["distance"], r["tier"], names),
+            theme.shortfall_note(
+                len(r["items"]), r["distance"], r["tier"], names, bool(r["alternatives"])
+            ),
             unsafe_allow_html=True,
         )
-        try_buttons(data, "top")
+        try_buttons(data, "top", r["alternatives"])
+    elif r.get("missing"):  # a full list, but some picks gave nothing at this distance
+        st.markdown(
+            theme.missing_note(
+                [data.artists[sd].name for sd in r["contributors"]],
+                [data.artists[sd].name for sd in r["missing"]],
+                r["distance"],
+                r["tier"],
+                bool(r["missing_alternatives"]),
+            ),
+            unsafe_allow_html=True,
+        )
+        try_buttons(data, "top", r["missing_alternatives"])
     if r["distance"] != "near" and r["items"]:
         st.markdown(
             "<div class='oob-why'>The shared audiences on each trail are one step closer to "
@@ -477,7 +503,7 @@ def screen_results(data: ServingData) -> None:
             "answers. Try another distance or tier for more:</div>",
             unsafe_allow_html=True,
         )
-        try_buttons(data, "end")
+        try_buttons(data, "end", r["alternatives"])
 
     stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     if stones:

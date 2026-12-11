@@ -213,6 +213,9 @@ p, li { line-height: 1.5; }
 .oob-trail { position: relative; display: grid; margin-top: 0.75rem; }
 .oob-trail::before { content: ""; position: absolute; left: 8px; right: 0; top: 8px;
                      height: 2px; background: var(--oob-black); }
+/* two nodes (near): the line stops on the suggestion (centre of its 24px dot, which starts
+   3px before the second column) instead of running on to nothing */
+.oob-trail.oob-trail-2::before { right: calc(50% - 9px); }
 .oob-node { position: relative; min-width: 0; padding-right: 0.6rem; }
 .oob-node-dot { position: relative; z-index: 1; width: 18px; height: 18px; border-radius: 50%;
                 box-sizing: border-box; border: 2px solid var(--oob-black);
@@ -429,7 +432,8 @@ def trail(names: list[str], links: list[dict[str, str] | None] | None = None) ->
     return (
         "<div class='oob-why-band'>"
         "<div class='oob-why-label'>Why this artist · each step is a shared audience</div>"
-        f"<div class='oob-trail' style='grid-template-columns: repeat({len(names)}, 1fr)'>"
+        f"<div class='oob-trail{' oob-trail-2' if len(names) == 2 else ''}' "
+        f"style='grid-template-columns: repeat({len(names)}, 1fr)'>"
         f"{''.join(nodes)}</div></div>"
     )
 
@@ -473,10 +477,15 @@ TIER_NOUNS = {  # singular, plural
 }
 
 
-def shortfall_note(n: int, distance: str, tier: str, missing: list[str]) -> str:
+def _either(names: list[str]) -> str:
+    """ "A", "A or B", "A, B or C"."""
+    return " or ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
+def shortfall_note(n: int, distance: str, tier: str, missing: list[str], offer: bool = True) -> str:
     """Why a list has fewer than 8 artists (or none): a distance never borrows artists from
     another, so popular picks can leave ``near`` short. ``missing`` = picks with no artist at
-    this distance and tier."""
+    this distance and tier; ``offer`` = "Try ..." buttons follow."""
     one, many = TIER_NOUNS[tier]
     steps = STEPS_AWAY[distance]
     why = (
@@ -491,9 +500,26 @@ def shortfall_note(n: int, distance: str, tier: str, missing: list[str]) -> str:
     else:
         text = f"Only {n} {many} are {steps} from your picks: {why}."
     if missing and n:
-        names = " or ".join([", ".join(missing[:-1]), missing[-1]] if len(missing) > 1 else missing)
-        text += f" Nothing {steps} from {names}."
-    return f"<div class='oob-why'>{escape(text)} Try another distance or tier:</div>"
+        text += f" Nothing {steps} from {_either(missing)}."
+    if offer:
+        text += " Try another distance or tier:"
+    return f"<div class='oob-why'>{escape(text)}</div>"
+
+
+def missing_note(
+    contributors: list[str], missing: list[str], distance: str, tier: str, offer: bool
+) -> str:
+    """A full list that comes from only some of the picks says which ones gave nothing, e.g.
+    "All from SOPHIE: no niche artist is one step from Charli xcx or Caroline Polachek." """
+    one, _ = TIER_NOUNS[tier]
+    text = f"no {one} is {STEPS_AWAY[distance]} from {_either(missing)}."
+    if len(contributors) == 1:
+        text = f"All from {contributors[0]}: {text}"
+    else:
+        text = text[0].upper() + text[1:]
+    if offer:
+        text += f" To include {'it' if len(missing) == 1 else 'them'}, try:"
+    return f"<div class='oob-why'>{escape(text)}</div>"
 
 
 def show_label(n: int | None, more: bool = False) -> str:

@@ -6,6 +6,7 @@ from app.theme import (
     chips,
     cover,
     initials,
+    missing_note,
     results_title,
     shortfall_note,
     show_label,
@@ -31,7 +32,7 @@ def test_artist_card_follows_the_m5_layout() -> None:
     assert html.count("<a href=") == 3  # the other services, under the main button
     assert html.count("oob-node-dot") == 3 and html.count("oob-here") == 1
     assert "You picked" in html and "Shared audience" in html and "Suggested" in html
-    assert "repeat(3, 1fr)" in html
+    assert "repeat(3, 1fr)" in html and "oob-trail-2" not in html
     assert "oob-why-band" not in artist_card(None, "X", "", links)  # stepping stones: no trail
 
 
@@ -92,3 +93,19 @@ def test_buttons_show_the_real_number_of_artists() -> None:
     assert show_label(1, more=True) == "Show 1 more artist"
     assert show_label(None) == "Show me artists"  # fewer than 3 picks: not counted yet
     assert show_label(0) == "No artists here: see why"
+
+
+def test_a_two_node_trail_ends_on_the_suggestion() -> None:
+    assert "class='oob-trail oob-trail-2'" in trail(["SOPHIE", "Life Sim"])
+    assert "oob-trail-2" not in trail(["A", "B", "C", "D"])
+
+
+def test_a_full_list_names_the_picks_that_gave_nothing() -> None:
+    note = missing_note(["SOPHIE"], ["Charli xcx", "Caroline Polachek"], "near", "niche", True)
+    assert (
+        "All from SOPHIE: no niche artist is one step from Charli xcx or Caroline Polachek." in note
+    )
+    assert "To include them, try:" in note
+    two = missing_note(["A", "B"], ["C"], "sideways", "hidden_gems", False)
+    assert "No hidden gem is two steps from C." in two and "try" not in two
+    assert "Try another" not in shortfall_note(3, "near", "niche", [], offer=False)
