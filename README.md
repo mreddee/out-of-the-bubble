@@ -10,9 +10,9 @@
 **Data:** [Hugging Face dataset](https://huggingface.co/datasets/Eddeee/out-of-the-bubble-data) ·
 **Status:** MVP online — phases 0–5 done; the data refresh is ready and runs on demand
 
-Out of the Bubble suggests **8 lesser-known artists** starting from 3–5 artists you love, learning
-from the real listening of tens of thousands of people — and shows, for every suggestion, the
-**bridge** that leads there.
+Out of the Bubble suggests **lesser-known artists, 8 at a time**, starting from 3–5 artists you
+love, learning from the real listening of tens of thousands of people — and shows, for every
+suggestion, the **trail of shared audiences** that leads there.
 
 ## The problem
 
@@ -30,18 +30,23 @@ streaming service.
 1. **No account, 30 seconds** — pick 3–5 artists you love. Search forgives punctuation, accents
    and typos and knows MusicBrainz aliases: `alt j` finds alt‐J, `dalla` and `luccio dala` find
    Lucio Dalla, `방탄소년단` finds BTS.
-2. **How far to go** — `near` (played by the same fans), `sideways` (via an artist their fans
-   love) or `far` (a longer chain of fans). Distance is measured in shared audiences, not in
-   sound or genre.
+2. **How far to go** — `near` (played by the same fans: one step), `sideways` (via an artist
+   their fans love: two steps) or `far` (a longer chain of fans: three steps). Distance is
+   measured in shared audiences, not in sound or genre, and each distance shows only artists
+   at its own number of steps.
 3. **How unknown** — `less known` (*known in their scene*, 200–999 listeners), `niche` (*a small,
    devoted following*, 50–199) or `hidden gems` (*barely discovered yet*, 20–49). The app
    describes tiers in words: our listener counts come from ListenBrainz users and would not
    match any streaming service.
-4. **8 artists, shared among your picks** — every artist you chose gets its share (3 + 3 + 2 for
-   three picks), so one artist with a very cohesive audience cannot take every slot.
-5. **Each with its trail** — a card shows *You picked → Shared audience → Suggested* as a line
-   of nodes, a "Listen on Spotify" button (plus YouTube · Bandcamp · MusicBrainz search links,
-   no streaming API), 👍 / 👎 / *already knew it*, and **more like this**.
+4. **Up to 8 artists, shared among your picks** — every artist you chose gets its share (3 + 3 + 2
+   for three picks), so one artist with a very cohesive audience cannot take every slot. The
+   button says how many there really are before you press it: *Show me 8 artists*, *Show me 5
+   artists*, or *No artists here: see why*.
+5. **Each with its trail** — a card shows the real path as a line of nodes: *You picked →
+   Suggested* for `near`, *You picked → Shared audience → Suggested* for `sideways` (one more
+   shared audience for `far`). It has a "Listen on Spotify" button (plus YouTube · Bandcamp ·
+   MusicBrainz search links, no streaming API), 👍 / 👎 / *already knew it*, and **more like
+   this**.
 
 For example, starting from **Charli xcx, Caroline Polachek and SOPHIE**, tier `niche`:
 
@@ -53,16 +58,19 @@ For example, starting from **Charli xcx, Caroline Polachek and SOPHIE**, tier `n
 
 In the app each suggestion shows its real trail, from the artist that produced it: *You
 picked* SOPHIE → *Suggested* Life Sim for `near`, *You picked* SOPHIE → *Shared audience*
-Hannah Diamond → *Suggested* Joey LaBeija for `sideways`. Tap a shared audience's name to open its Spotify, YouTube,
-Bandcamp and MusicBrainz links. **Show 8 more artists**, under the list, adds the next eight
-for the same answers, never one already shown, until no linked artist is left. A few more cases
-are handled explicitly:
+Hannah Diamond → *Suggested* Joey LaBeija for `sideways`. Tap a shared audience's name to open
+its Spotify, YouTube, Bandcamp and MusicBrainz links. **Show 8 more artists** (or *Show 2 more
+artists*: the next page is computed ahead), under the list, adds the next ones for the same
+answers, never one already shown, and disappears when no linked artist is left. A few more
+cases are handled explicitly:
 
-- **Each distance stays at its own number of steps.** `near` is one step, `sideways` two,
-  `far` three, and a short list is never topped up from another distance. Very popular picks
-  (Bob Dylan, Taylor Swift) have almost only mainstream neighbours, so `near` can give a few
-  artists or none: the app then says why and offers **Try Sideways · Niche →**-style buttons
-  for a distance or tier that has a full list.
+- **Short and empty lists.** A short list is never topped up from another distance, otherwise
+  the distance knob would not be felt. Very popular picks (Bob Dylan, Taylor Swift) have almost
+  only mainstream neighbours, so `near` can give a few artists or none — on 18 test sets × 3
+  tiers, `near` was short or empty in 26 cases out of 54, `sideways` in 1, `far` never. The app
+  then says why ("Only 5 hidden gems are one step from your picks… Nothing one step from
+  Radiohead or Massive Attack") and offers **Try Sideways · Hidden gems →**-style buttons for
+  the next distance or a better-known tier, only when they have a full list.
 - **Stepping stones.** In `sideways` and `far` the artist in the middle of a trail is excluded on
   purpose (it is one hop closer: it belongs to `near`). When it is in your tier it is still
   listed at the end of the page, as a stepping stone.
@@ -210,7 +218,7 @@ infrastructure, with nothing to download locally:
 | MusicBrainz | GitHub Actions | latest JSON artist dump (checksum verified): metadata, relations, aliases |
 | merge | GitHub Actions | partials → aggregated Parquet (source of truth) + coverage report |
 | Databricks job | Databricks, serverless | one job: bronze → `dbt build` → NPMI neighbours → export → **quality gate** |
-| publish | GitHub Actions | load the files as the app does (search + 8 suggestions from every seed for 3 fixed seed sets), then push to Hugging Face with a `snapshot.json` |
+| publish | GitHub Actions | load the files as the app does (search; for 3 fixed seed sets, every suggestion at the right number of steps and 8 from every seed in `sideways` and `far`), then push to Hugging Face with a `snapshot.json` |
 
 Things learned while designing it:
 
@@ -248,17 +256,19 @@ Things learned while designing it:
 - **Pinned versions, found the hard way:** Streamlit 1.68 uses `Iterator.prototype.toArray`, which
   leaves the page blank on Safari before 18.4 → pinned to 1.67; pyarrow ≥ 25 can segfault on
   Streamlit's short-lived threads (apache/arrow#50471) → pinned to 24.
-- **`recommend()` is pure and deterministic** — same input, same 8 artists — and unit-tested on a
+- **`recommend()` is pure and deterministic** — same input, same artists — and unit-tested on a
   toy graph: hop thresholds (every hop ≥ 0.35 similarity, ~25th percentile), tier filter,
-  exclusions, per-seed quotas, exact distances (never borrowed from another), MMR diversification (also across
-  bridges and across seeds), explanations.
+  exclusions (seeds, same-project artists, namesakes), per-seed quotas, exact distances (never
+  borrowed from another), MMR diversification (also across bridges and across seeds),
+  explanations from the real path.
 - **Search** ignores case, accents and punctuation (MusicBrainz writes "alt‐J" with the Unicode
   hyphen U+2010), transliterates ø / ł / æ, `&` → *and*, `$` → *s*, merges initials ("R.E.M." =
   *rem*), matches surnames and parts of words, knows 118 k MusicBrainz aliases and tolerates
   typos (edit distance with rapidfuzz, anchored on the other words of the query).
 - **Visual identity "Radio svizzera"**: paper background, black, one signal red used for one
-  thing at a time (the logo's dot, the step number, the active choice), Inter ExtraBold titles,
-  thin rules. The logo is an inline SVG (`app/theme.py`).
+  thing at a time (the logo, the step number, the active choice), Inter ExtraBold titles, thin
+  rules. The logo — a ring crossed by a red staff, with the note that has left it — is an
+  inline SVG (`app/theme.py`); `docs/logo.png` and the favicon are rendered from it.
 - **Streamlit details found the hard way:** browsers ignore clicks on the corners a large
   border radius cuts away (square buttons); a radio caption sits above the stretched click
   area, so it lets clicks through; Streamlit forgets the value of widgets that are not on
@@ -283,7 +293,7 @@ pipelines/      PySpark jobs: bronze, split & evaluation, NPMI / ALS neighbours,
                 export, quality gate
 dbt/            silver / gold models and data tests
 exploration/    SQL queries, EDA and model-comparison notebooks
-tests/          pytest (81 tests)
+tests/          pytest (88 tests)
 docs/           README images (logo rendered from theme.logo())
 ```
 
@@ -317,7 +327,7 @@ gh workflow run refresh.yml -f max_files=3 -f stop_after=extract   # a small tes
 | 1 · Extraction & exploration | steps 1–5 | ✅ |
 | 2 · Databricks + dbt | steps 6–7 | ✅ |
 | 3 · Model & evaluation | step 8 | ✅ |
-| 4 · Serving & MVP app | steps 9–12, shared-credits filter, search, visual identity, per-seed quotas | ✅ |
+| 4 · Serving & MVP app | steps 9–12, shared-credits filter, search, visual identity, per-seed quotas, exact distances, "show more" | ✅ |
 | 5 · Data refresh | one workflow from the new dump to the app, with a quality gate — started by hand, no schedule | ✅ ready (job deployed, secrets set), first run pending |
 
 ## Next steps
