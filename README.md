@@ -42,9 +42,9 @@ streaming service.
    for three picks), so one artist with a very cohesive audience cannot take every slot. The
    button says how many there really are before you press it: *Show me 8 artists*, *Show me 5
    artists*, or *No artists here: see why*.
-5. **Each with its trail** — a card shows the real path as a line of nodes: *You picked →
-   Suggested* for `near`, *You picked → Shared audience → Suggested* for `sideways` (one more
-   shared audience for `far`). It has a "Listen on Spotify" button (plus YouTube · Bandcamp ·
+5. **Each with its trail** — a card shows the real path as a line of nodes that ends on the
+   red dot of the suggestion: *You picked → Suggested* for `near`, *You picked → Shared
+   audience → Suggested* for `sideways` (one more shared audience for `far`). It has a "Listen on Spotify" button (plus YouTube · Bandcamp ·
    MusicBrainz search links, no streaming API), 👍 / 👎 / *already knew it*, and **more like
    this**.
 
@@ -73,12 +73,16 @@ cases are handled explicitly:
   the next distance or a better-known tier, only when they have a full list.
 - **Picks that gave nothing.** A full list can still come from only some of your picks. With
   Charli xcx, Caroline Polachek and SOPHIE in *Near · Niche* all 8 come from SOPHIE, and the
-  app says so ("All from SOPHIE: no niche artist is one step from Charli xcx or Caroline
-  Polachek. To include them, try:"), with *Try* buttons only for the options that do include
-  those picks.
-- **Stepping stones.** In `sideways` and `far` the artist in the middle of a trail is excluded on
-  purpose (it is one hop closer: it belongs to `near`). When it is in your tier it is still
-  listed at the end of the page, as a stepping stone.
+  app says why, with *Try* buttons only for the options that do include the other picks: "All
+  from SOPHIE: no niche artist is one step from Charli xcx; the niche artists one step from
+  Caroline Polachek share even more fans with SOPHIE." The second case is common: each
+  candidate belongs to the pick it shares the most fans with, so a pick can have neighbours and
+  still no slot (Metallica in *Sideways · Niche*: its 10 go to Slayer, Megadeth and Iron
+  Maiden). The app never says "nothing" when there is something.
+- **Stepping stones.** In `sideways` and `far` the artists in the middle of a trail are excluded
+  on purpose: they are closer to your picks, so they belong to `near` (or `sideways`, for the
+  second step of a `far` trail). The ones in your tier are still listed at the end of the page,
+  as stepping stones, and the note above the results mentions them only when there are some.
 - **Namesakes.** MusicBrainz has several artists with the same name (a second "Aphex Twin");
   listens credited to the wrong one make them neighbours, so a namesake of your artists is
   never a step nor a suggestion.
@@ -266,6 +270,13 @@ Things learned while designing it:
   exclusions (seeds, same-project artists, namesakes), per-seed quotas, exact distances (never
   borrowed from another), MMR diversification (also across bridges and across seeds),
   explanations from the real path.
+- **Consistency audit** (a script, outside the test suite): 21 sets of picks × 9 answers plus
+  899 "show more" pages, checking every suggestion against the invariants above (exact hops,
+  tier, similarities equal to the data, no repeats across pages, no namesakes), then a browser
+  pass on desktop and phone with Playwright: the number on each button equals the cards shown,
+  titles and ranks follow, nothing overflows its column, the trail line ends on the
+  suggestion. It found a few misleading sentences and long names overflowing on phones, all
+  fixed.
 - **Search** ignores case, accents and punctuation (MusicBrainz writes "alt‐J" with the Unicode
   hyphen U+2010), transliterates ø / ł / æ, `&` → *and*, `$` → *s*, merges initials ("R.E.M." =
   *rem*), matches surnames and parts of words, knows 118 k MusicBrainz aliases and tolerates
@@ -298,7 +309,7 @@ pipelines/      PySpark jobs: bronze, split & evaluation, NPMI / ALS neighbours,
                 export, quality gate
 dbt/            silver / gold models and data tests
 exploration/    SQL queries, EDA and model-comparison notebooks
-tests/          pytest (88 tests)
+tests/          pytest (91 tests)
 docs/           README images (logo rendered from theme.logo())
 ```
 
