@@ -86,6 +86,16 @@ def _holder() -> dict:
     return {"revision": None, "data": None, "lock": threading.Lock()}
 
 
+def _built_by_older_code(data: ServingData | None) -> bool:
+    """True if the data was loaded before a code update. ``_holder`` survives a redeploy, but
+    Streamlit reloads the changed modules: objects made by the old ``ArtistInfo`` lack the new
+    fields (an AttributeError on 11/12/2026, when ``latin_name`` was added)."""
+    if data is None:
+        return False
+    sample = next(iter(data.artists.values()), None)
+    return type(data) is not ServingData or (sample is not None and type(sample) is not ArtistInfo)
+
+
 def load_data() -> ServingData:
     """The serving data, reloaded when a new dataset version is published (checked every 6 h).
 
@@ -98,7 +108,11 @@ def load_data() -> ServingData:
     repo = secret("HF_DATASET_REPO") or DEFAULT_REPO
     wanted = "local" if local else latest_revision(repo)
     with holder["lock"]:
-        stale = holder["data"] is None or (wanted is not None and wanted != holder["revision"])
+        stale = (
+            holder["data"] is None
+            or (wanted is not None and wanted != holder["revision"])
+            or _built_by_older_code(holder["data"])
+        )
         if stale:
             holder["data"] = None
             gc.collect()
