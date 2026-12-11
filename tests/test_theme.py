@@ -6,6 +6,8 @@ from app.theme import (
     chips,
     cover,
     initials,
+    results_title,
+    shortfall_note,
     step_header,
     trail,
 )
@@ -66,3 +68,18 @@ def test_shared_audiences_open_their_listen_links() -> None:
     assert "href='https://s/?q=B'" in html and "href='https://y/?q=B'" in html
     assert "<details" not in trail(["A", "B", "C"])  # no links: plain names
     assert "<details" not in trail(["A", "C"], [{"Spotify": "x"}, {"Spotify": "y"}])
+
+
+def test_short_and_empty_lists_say_why() -> None:
+    note = shortfall_note(5, "near", "niche", ["SOPHIE"])
+    assert "Only 5 niche artists are one step from your picks" in note
+    assert "Nothing one step from SOPHIE." in note and "Try another distance or tier" in note
+    assert "Only one hidden gem is two steps" in shortfall_note(1, "sideways", "hidden_gems", [])
+    empty = shortfall_note(0, "near", "less_known", ["A", "B"])
+    assert "No less known artist is one step" in empty and "Nothing" not in empty
+    assert "A, B or C" in shortfall_note(2, "far", "niche", ["A", "B", "C"])
+    assert "&lt;i&gt;" in shortfall_note(2, "near", "niche", ["<i>"])  # names are escaped
+    assert results_title("Your {n} artists", 5) == "Your 5 artists"
+    assert results_title("Your {n} artists", 1) == "Your 1 artist"
+    assert results_title("More like X", 3) == "More like X"
+    assert results_title("Your {n} artists", 0) == "No artists at this distance"

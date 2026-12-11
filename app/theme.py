@@ -288,6 +288,13 @@ p, li { line-height: 1.5; }
 .oob-footer { color: var(--oob-muted); font-size: 0.8rem; margin-top: 2.4rem;
               padding-top: 0.7rem; border-top: 1px solid var(--oob-rule); }
 
+/* "Try Sideways · Niche →": alternatives under a short or empty list */
+[data-testid="stHorizontalBlock"]:has([class*="st-key-try_"]) { margin-top: 0.5rem; }
+@media (max-width: 640px) {  /* one per row on phones: their labels are long */
+  [data-testid="stHorizontalBlock"]:has([class*="st-key-try_"]) > [data-testid="stColumn"] {
+    flex: 1 1 100% !important; width: 100% !important; min-width: 100% !important;
+  }
+}
 /* phones: Streamlit stacks columns one per row; keep buttons two per row instead */
 @media (max-width: 640px) {
   [data-testid="stHorizontalBlock"] {
@@ -456,6 +463,46 @@ def artist_card(
         + (trail(path, path_links) if path else "")
         + "</div>"
     )
+
+
+STEPS_AWAY = {"near": "one step", "sideways": "two steps", "far": "three steps"}
+TIER_NOUNS = {  # singular, plural
+    "less_known": ("less known artist", "less known artists"),
+    "niche": ("niche artist", "niche artists"),
+    "hidden_gems": ("hidden gem", "hidden gems"),
+}
+
+
+def shortfall_note(n: int, distance: str, tier: str, missing: list[str]) -> str:
+    """Why a list has fewer than 8 artists (or none): a distance never borrows artists from
+    another, so popular picks can leave ``near`` short. ``missing`` = picks with no artist at
+    this distance and tier."""
+    one, many = TIER_NOUNS[tier]
+    steps = STEPS_AWAY[distance]
+    why = (
+        "their fans mostly play better-known names"
+        if distance == "near"
+        else "few chains of shared fans reach this tier"
+    )
+    if n == 0:
+        text = f"No {one} is {steps} from your picks: {why}."
+    elif n == 1:
+        text = f"Only one {one} is {steps} from your picks: {why}."
+    else:
+        text = f"Only {n} {many} are {steps} from your picks: {why}."
+    if missing and n:
+        names = " or ".join([", ".join(missing[:-1]), missing[-1]] if len(missing) > 1 else missing)
+        text += f" Nothing {steps} from {names}."
+    return f"<div class='oob-why'>{escape(text)} Try another distance or tier:</div>"
+
+
+def results_title(template: str, n: int) -> str:
+    """ "Your {n} artists" -> "Your 5 artists" / "Your 1 artist"; no artists at all gets its
+    own title."""
+    if n == 0:
+        return "No artists at this distance"
+    title = template.replace("{n}", str(n))
+    return title.replace("1 artists", "1 artist") if n == 1 else title
 
 
 def chips(names: list[str]) -> str:

@@ -14,6 +14,7 @@ from app.core.recommend import (
     DIRECT_TEMPLATES,
     ArtistInfo,
     Suggestion,
+    alternatives,
     explain,
     explanation,
     recommend,
@@ -49,11 +50,10 @@ def ids(suggestions):
 
 
 def at(suggestions, hops):
-    """Suggestions exactly ``hops`` away. Shorter lists are topped up with artists one hop
-    further, always after these: check that they come first."""
-    level = [s for s in suggestions if len(s.path) == hops + 1]
-    assert suggestions[: len(level)] == level
-    return level
+    """The suggestions, after checking that every one is exactly ``hops`` away: a distance
+    never borrows artists from another."""
+    assert all(len(s.path) == hops + 1 for s in suggestions)
+    return suggestions
 
 
 def test_near_returns_direct_neighbors_in_the_tier() -> None:
@@ -117,8 +117,8 @@ def test_show_more_pages_never_repeat_until_the_answers_run_out() -> None:
         if len(page) < 3:  # fewer than a page: the app hides the button
             break
     assert len(shown) == len(set(shown))  # never twice
-    assert set(shown) == {3, 4, 5, 6, 7, 10, 11, 12}  # every reachable niche artist, once
-    assert pages[0] and set(pages[0]) == {10, 11, 12}  # nearest first
+    # every niche artist one hop away, once; never those two or three hops away
+    assert set(shown) == {10, 11, 12} and pages[-1] == []
     assert recommend([0], "near", "niche", neighbors_of, ARTISTS, exclude=set(shown)) == []
 
 
@@ -171,20 +171,6 @@ def test_explain_shows_the_real_path_from_the_seed_that_produced_it() -> None:
     path, text = explain(s, artists)
     assert path == (0, 9) and "A0" in text and "A9" in text and "A1" not in text
     assert text in [t.format(a="A0", c="A9") for t in DIRECT_TEMPLATES]
-
-
-def test_explain_keeps_the_longer_path_of_a_topped_up_suggestion() -> None:
-    # near from 0 has no niche direct neighbor (1 and 2 are mainstream): the list is topped up
-    # with artists two hops away, and they keep their three-node path
-    got = recommend(
-        [0],
-        "near",
-        "niche",
-        neighbors_of,
-        {**ARTISTS, **{a: ArtistInfo(a, "x", f"A{a}", 100, "mainstream") for a in (10, 11, 12)}},
-    )
-    assert got and all(len(explain(s, ARTISTS)[0]) == 3 for s in got[:3])
-    assert explain(got[0], ARTISTS)[0] == got[0].path
 
 
 def test_serving_data_from_folder(tmp_path: Path) -> None:
@@ -392,7 +378,7 @@ def test_a_list_of_eight_gets_eight_different_sentences() -> None:
     assert variants([3, 2, 3, 2], 4) == [4, 4, 5, 5]
 
 
-def test_near_is_topped_up_one_hop_further_when_the_tier_is_empty() -> None:
+def test_a_distance_never_borrows_from_another() -> None:
     # seed 0 has only mainstream neighbors (1, 2); their neighbors 3, 4 are less known
     artists = {
         i: ArtistInfo(i, f"m{i}", f"A{i}", 100, t)
@@ -415,9 +401,26 @@ def test_near_is_topped_up_one_hop_further_when_the_tier_is_empty() -> None:
     def nbrs(ids):
         return {i: graph.get(i, {}) for i in ids}
 
-    out = recommend([0], "near", "less_known", nbrs, artists, k=8)
-    assert [s.artist_id for s in out] == [3, 4]
-    assert all(len(s.path) == 3 for s in out)  # reached through one intermediate
+    # near: no less known artist one hop away, and none borrowed from two hops: empty
+    assert recommend([0], "near", "less_known", nbrs, artists, k=8) == []
+    # sideways finds them, two hops away; far has nothing three hops away
+    assert ids(at(recommend([0], "sideways", "less_known", nbrs, artists), 2)) == [3, 4]
+    assert recommend([0], "far", "less_known", nbrs, artists) == []
+
+
+def test_slots_of_a_seed_without_candidates_go_to_the_others_at_the_same_distance() -> None:
+    # seed 1 has no niche neighbor one hop away (only two hops away, through 2): its slots go
+    # to seed 0's direct neighbors, never to seed 1's artists two hops away
+    artists = {i: ArtistInfo(i, f"m{i}", f"A{i}", 100, "niche") for i in range(10, 30)}
+    artists |= {i: ArtistInfo(i, f"m{i}", f"A{i}", 100, "mainstream") for i in (0, 1, 2)}
+    artists[50] = ArtistInfo(50, "m50", "A50", 100, "niche")
+    graph = {0: {i: 0.9 for i in range(10, 30)}, 1: {2: 0.9}, 2: {1: 0.9, 50: 0.9}}
+
+    def nbrs(ids):
+        return {i: graph.get(i, {}) for i in ids}
+
+    out = at(recommend([0, 1], "near", "niche", nbrs, artists), 1)
+    assert len(out) == 8 and {s.seed for s in out} == {0} and 50 not in ids(out)
 
 
 def test_every_seed_gets_its_share_of_the_suggestions() -> None:
@@ -441,3 +444,10 @@ def test_every_seed_gets_its_share_of_the_suggestions() -> None:
     by_seed = Counter(s.path[0] for s in out)
     assert len(out) == 8 and by_seed == {0: 3, 1: 3, 2: 2}
     assert [s.path[0] for s in out][:3] == [0, 1, 2]  # interleaved, strongest seed first
+
+
+def test_alternatives_go_one_distance_further_or_one_tier_better_known() -> None:
+    assert alternatives("near", "niche") == [("sideways", "niche"), ("near", "less_known")]
+    assert alternatives("sideways", "less_known") == [("far", "less_known")]
+    assert alternatives("far", "hidden_gems") == [("far", "niche")]
+    assert alternatives("far", "less_known") == []

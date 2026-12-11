@@ -197,7 +197,13 @@ def smoke_test(folder: Path) -> list[str]:
                 seeds, distance, "less_known", data.neighbors_of, data.artists, related=data.related
             )
             sources = {s.path[0] for s in got}
-            if len(got) != 8 or sources != set(seeds):
+            if any(len(s.path) - 1 != HOPS[distance] for s in got):
+                problems.append(
+                    f"{group} {distance}: a suggestion is not {HOPS[distance]} hops away"
+                )
+            # near may be short or empty (popular seeds have mostly mainstream neighbors);
+            # sideways and far always have plenty of candidates for these groups
+            if distance != "near" and (len(got) != 8 or sources != set(seeds)):
                 problems.append(
                     f"{group} {distance}: {len(got)} suggestions from "
                     f"{len(sources)}/{len(seeds)} seeds"

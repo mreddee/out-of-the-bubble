@@ -8,9 +8,10 @@ similarity}) and ``artists`` (artist id -> ArtistInfo); ties are broken by artis
    ``far`` = 3 hops through two intermediates. For ``sideways`` / ``far`` every hop must be
    "solid" (similarity >= MIN_HOP_SIMILARITY) and the candidate must *not* be reachable in fewer
    hops, so it really is further away.
-2. **Tier filter**: only artists of the chosen tier. If a distance yields fewer than k artists
-   (very popular seeds have almost only mainstream neighbors), the list is topped up with
-   artists one hop further away, ranked after the others.
+2. **Tier filter**: only artists of the chosen tier, and only at the chosen distance. A
+   distance never borrows from another: when it has fewer than k artists in the tier (very
+   popular seeds have almost only mainstream neighbors) the list is simply shorter, possibly
+   empty, and the app suggests another distance or tier.
 3. **Exclusions**: the seeds, any artist the user already knows, and artists linked to a seed by
    a "same project" relationship (band member, alias, collaboration): they are the seed under
    another name, not a discovery. The published neighbor tables already drop such pairs; this
@@ -18,7 +19,8 @@ similarity}) and ``artists`` (artist id -> ArtistInfo); ties are broken by artis
 4. **Score**: for each seed, the strength of the best path (product of the similarities along
    it), summed over seeds — artists close to several seeds rank higher.
    **Every seed gets its share** of the k slots (3 + 3 + 2 for three seeds), filled with the
-   candidates whose strongest path starts from it, so one seed cannot take every slot.
+   candidates whose strongest path starts from it, so one seed cannot take every slot. Slots
+   a seed cannot fill go to the other seeds, at the same distance.
 5. **Diversification (MMR)**: greedily pick the best score, penalized by the similarity to the
    artists already picked, so the 8 suggestions are not 8 variations of one micro-genre.
 6. **Explanation**: the best path from a seed, e.g. seed -> intermediate -> suggestion.
@@ -161,7 +163,7 @@ def recommend(
     for seed in seeds:
         excluded |= set((related or {}).get(seed, ()))
 
-    levels = range(HOPS[distance], max(HOPS.values()) + 1)
+    levels = (HOPS[distance],)  # exactly this many hops: never topped up from further away
     cache: dict[int, tuple[dict[int, float], dict[int, tuple]]] = {}
 
     def level(hops: int) -> tuple[dict[int, float], dict[int, tuple]]:
@@ -201,19 +203,19 @@ def recommend(
         picks.extend((hops, owner[c], Suggestion(c, scores[c], *best[c])) for c in got)
         return len(got)
 
-    # 1. each seed fills its quota, one hop further if its own candidates run out
+    # 1. each seed fills its quota from its own candidates
     for sd in order:
         for hops in levels:
             if quota[sd] <= 0:
                 break
             quota[sd] -= take(hops, sd, quota[sd])
-    # 2. slots a seed could not fill at all go to the others, nearest first
+    # 2. slots a seed could not fill go to the other seeds' candidates
     for hops in levels:
         if len(picks) >= k:
             break
         take(hops, None, k - len(picks))
 
-    # Show them interleaved by seed (A, B, C, A, B, C...), nearest level first.
+    # Show them interleaved by seed (A, B, C, A, B, C...).
     rank_in_seed: dict[int, int] = {}
     keyed = []
     for lvl, sd, sug in picks:
@@ -374,6 +376,19 @@ def variants(path_lengths: Iterable[int], offset: int = 0) -> list[int]:
         kind = min(n, 4)
         out.append(offset + counters.get(kind, 0))
         counters[kind] = counters.get(kind, 0) + 1
+    return out
+
+
+def alternatives(distance: str, tier: str) -> list[tuple[str, str]]:
+    """What to offer when a list is short or empty: the same tier one distance further, and
+    the same distance one tier better known (popular seeds have more of those close by).
+    Each is offered only if it has a full list, which the app checks with ``recommend``."""
+    names, i = list(HOPS), TIERS.index(tier)
+    out = []
+    if names.index(distance) + 1 < len(names):
+        out.append((names[names.index(distance) + 1], tier))
+    if i > 0:
+        out.append((distance, TIERS[i - 1]))
     return out
 
 

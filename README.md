@@ -58,9 +58,11 @@ Bandcamp and MusicBrainz links. **Show 8 more artists**, under the list, adds th
 for the same answers, never one already shown, until no linked artist is left. A few more cases
 are handled explicitly:
 
-- **Very popular picks.** Bob Dylan's and Queen's 100 nearest neighbours are all mainstream, so
-  `near` alone would give one suggestion or none; the list is then **topped up with artists one
-  step further**, after the closer ones, and the app says so.
+- **Each distance stays at its own number of steps.** `near` is one step, `sideways` two,
+  `far` three, and a short list is never topped up from another distance. Very popular picks
+  (Bob Dylan, Taylor Swift) have almost only mainstream neighbours, so `near` can give a few
+  artists or none: the app then says why and offers **Try Sideways · Niche →**-style buttons
+  for a distance or tier that has a full list.
 - **Stepping stones.** In `sideways` and `far` the artist in the middle of a trail is excluded on
   purpose (it is one hop closer: it belongs to `near`). When it is in your tier it is still
   listed at the end of the page, as a stepping stone.
@@ -248,7 +250,7 @@ Things learned while designing it:
   Streamlit's short-lived threads (apache/arrow#50471) → pinned to 24.
 - **`recommend()` is pure and deterministic** — same input, same 8 artists — and unit-tested on a
   toy graph: hop thresholds (every hop ≥ 0.35 similarity, ~25th percentile), tier filter,
-  exclusions, per-seed quotas, top-up one step further, MMR diversification (also across
+  exclusions, per-seed quotas, exact distances (never borrowed from another), MMR diversification (also across
   bridges and across seeds), explanations.
 - **Search** ignores case, accents and punctuation (MusicBrainz writes "alt‐J" with the Unicode
   hyphen U+2010), transliterates ø / ł / æ, `&` → *and*, `$` → *s*, merges initials ("R.E.M." =

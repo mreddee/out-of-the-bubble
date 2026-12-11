@@ -27,10 +27,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # `app` importa
 from app import theme  # noqa: E402
 from app.core.data import ServingData  # noqa: E402
 from app.core.recommend import (  # noqa: E402
-    HOPS,
     TIERS,
     ArtistInfo,
     Suggestion,
+    alternatives,
     explain,
     recommend,
     refill,
@@ -237,8 +237,11 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
     known = set(st.session_state.seeds) | set(seeds)
     items = suggest(set(st.session_state.shown) | known)
     exhausted = len(items) < 8  # fewer new artists than a page: no "show more" either
+    short = False
     if len(items) < 8:  # the same search again: top up with earlier ones, reshuffled
-        items = refill(items, suggest(known), round_=st.session_state.round)
+        everyone = suggest(known)  # same distance and tier: never another distance
+        short = len(everyone) < 8  # this distance and tier have fewer than 8 artists at all
+        items = refill(items, everyone, round_=st.session_state.round)
     st.session_state.round += 1
     st.session_state.answers = {"distance": distance, "tier": tier}
     st.session_state.shown |= {s.artist_id for s in items}
@@ -249,8 +252,46 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
         "tier": tier,
         "items": items,
         "exhausted": exhausted,
+        "short": short,
+        "missing": [sd for sd in seeds if sd not in {s.seed for s in items}] if short else [],
+        "alternatives": full_alternatives(data, seeds, distance, tier, known) if exhausted else [],
         "offset": st.session_state.round * 3,  # a different first sentence on every search
     }
+
+
+def full_alternatives(
+    data: ServingData, seeds: list[int], distance: str, tier: str, known: set[int]
+) -> list[tuple[str, str]]:
+    """The alternatives (see ``alternatives``) that have a full list of 8 for these picks."""
+    return [
+        (d, t)
+        for d, t in alternatives(distance, tier)
+        if len(
+            recommend(
+                seeds, d, t, data.neighbors_of, data.artists, exclude=known, related=data.related
+            )
+        )
+        == 8
+    ]
+
+
+def try_buttons(data: ServingData, where: str) -> None:
+    """One button per alternative: the same picks with another distance or tier."""
+    r = st.session_state.results
+    if not r["alternatives"]:
+        return
+    cols = st.columns(len(r["alternatives"]))
+    for col, (d, t) in zip(cols, r["alternatives"], strict=True):
+        label = f"Try {DISTANCES[d][0]} · {TIER_LABELS[t][0]}"
+        if col.button(
+            label,
+            key=f"try_{where}_{d}_{t}",
+            icon=":material/arrow_forward:",
+            icon_position="right",
+            use_container_width=True,
+        ):
+            run(data, r["seeds"], d, t, title=r["title"])  # also updates the saved answers
+            st.rerun()
 
 
 def show_more(data: ServingData) -> None:
@@ -276,6 +317,9 @@ def show_more(data: ServingData) -> None:
     )
     r["items"] = r["items"] + batch
     r["exhausted"] = len(batch) < 8
+    if r["exhausted"]:
+        known = set(st.session_state.seeds) | set(r["seeds"])
+        r["alternatives"] = full_alternatives(data, r["seeds"], r["distance"], r["tier"], known)
     st.session_state.shown |= {s.artist_id for s in batch}
 
 
@@ -348,19 +392,19 @@ def screen_results(data: ServingData) -> None:
     t_label = TIER_LABELS[r["tier"]][0]
     st.markdown(
         f"<div class='oob-results-title'>"
-        f"{escape(r['title'].replace('{n}', str(len(r['items']))))}</div>"
+        f"{escape(theme.results_title(r['title'], len(r['items'])))}</div>"
         f"{theme.chips([data.artists[a].name for a in r['seeds']])}"
         f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
     )
-    if any(len(s.path) - 1 > HOPS[r["distance"]] for s in r["items"]):
+    if r.get("short"):  # fewer than 8 artists at this distance and tier, maybe none
+        names = [data.artists[sd].name for sd in r["missing"]]
         st.markdown(
-            f"<div class='oob-why'>Few {escape(t_label.lower())} artists sit this close to "
-            "your picks (their listeners mostly play well-known names), so the list "
-            "continues with artists one step further away.</div>",
+            theme.shortfall_note(len(r["items"]), r["distance"], r["tier"], names),
             unsafe_allow_html=True,
         )
-    if r["distance"] != "near":
+        try_buttons(data, "top")
+    if r["distance"] != "near" and r["items"]:
         st.markdown(
             "<div class='oob-why'>The shared audiences on each trail are one step closer to "
             "your artists, so they show up under Near rather than here; the ones in your tier "
@@ -368,11 +412,6 @@ def screen_results(data: ServingData) -> None:
             unsafe_allow_html=True,
         )
     st.write("")
-    if not r["items"]:
-        st.info(
-            "No artist matches these answers. Try another distance or tier, or different seeds."
-        )
-        return
 
     for position, s in enumerate(r["items"], 1):
         a = data.artists[s.artist_id]
@@ -395,12 +434,13 @@ def screen_results(data: ServingData) -> None:
         if st.button("Show 8 more artists", key="nextbatch", use_container_width=True):
             show_more(data)
             st.rerun()
-    else:
+    elif not r.get("short"):  # a short list already says so above the cards
         st.markdown(
             "<div class='oob-why'>That's every artist we can link to your picks for these "
-            "answers. Try another distance or tier for more.</div>",
+            "answers. Try another distance or tier for more:</div>",
             unsafe_allow_html=True,
         )
+        try_buttons(data, "end")
 
     stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     if stones:
