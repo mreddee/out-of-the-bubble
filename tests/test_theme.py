@@ -1,6 +1,7 @@
 """The HTML fragments of the UI: escaping (names come from MusicBrainz) and small helpers."""
 
 from app.theme import (
+    CSS,
     artist_card,
     bubble_title,
     chips,
@@ -32,7 +33,7 @@ def test_artist_card_follows_the_m5_layout() -> None:
     assert html.count("<a href=") == 3  # the other services, under the main button
     assert html.count("oob-node-dot") == 3 and html.count("oob-here") == 1
     assert "You picked" in html and "Shared audience" in html and "Suggested" in html
-    assert "repeat(3, 1fr)" in html and "oob-trail-2" not in html
+    assert "repeat(3, 1fr)" in html and "--oob-nodes: 3" in html
     assert "oob-why-band" not in artist_card(None, "X", "", links)  # stepping stones: no trail
 
 
@@ -66,7 +67,8 @@ def test_shared_audiences_open_their_listen_links() -> None:
     assert html.count("<details class='oob-node-more'>") == 1  # only the shared audience
     assert "B&lt;i&gt;" in html and "<i>" not in html
     two_words = trail(["A", "Massive Attack", "C"], links)
-    assert "Massive <span class='oob-nowrap'>Attack<span class='oob-caret'" in two_words
+    # the caret is tied to the last letter only, so a long word can still wrap
+    assert "Massive Attac<span class='oob-nowrap'>k<span class='oob-caret'" in two_words
     assert "href='https://s/?q=B'" in html and "href='https://y/?q=B'" in html
     assert "<details" not in trail(["A", "B", "C"])  # no links: plain names
     assert "<details" not in trail(["A", "C"], [{"Spotify": "x"}, {"Spotify": "y"}])
@@ -95,9 +97,11 @@ def test_buttons_show_the_real_number_of_artists() -> None:
     assert show_label(0) == "No artists here: see why"
 
 
-def test_a_two_node_trail_ends_on_the_suggestion() -> None:
-    assert "class='oob-trail oob-trail-2'" in trail(["SOPHIE", "Life Sim"])
-    assert "oob-trail-2" not in trail(["A", "B", "C", "D"])
+def test_the_trail_line_ends_on_the_suggestion() -> None:
+    # the CSS stops the line at 100% / n - 9px from the right: n must be the number of nodes
+    assert "--oob-nodes: 2;" in trail(["SOPHIE", "Life Sim"])
+    assert "--oob-nodes: 4;" in trail(["A", "B", "C", "D"])
+    assert "right: calc(100% / var(--oob-nodes, 1) - 9px)" in CSS
 
 
 def test_a_full_list_names_the_picks_that_gave_nothing() -> None:

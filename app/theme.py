@@ -211,11 +211,12 @@ p, li { line-height: 1.5; }
 .oob-why-label { font-size: 0.76rem; font-weight: 600; letter-spacing: 0.08em;
                  text-transform: uppercase; color: var(--oob-muted); }
 .oob-trail { position: relative; display: grid; margin-top: 0.75rem; }
-.oob-trail::before { content: ""; position: absolute; left: 8px; right: 0; top: 8px;
+/* the line stops on the suggestion instead of running on to nothing: the last of n equal
+   columns starts at (n-1)/n, and the centre of its 24px dot (which starts 3px before the
+   column) is 9px further */
+.oob-trail::before { content: ""; position: absolute; left: 8px; top: 8px;
+                     right: calc(100% / var(--oob-nodes, 1) - 9px);
                      height: 2px; background: var(--oob-black); }
-/* two nodes (near): the line stops on the suggestion (centre of its 24px dot, which starts
-   3px before the second column) instead of running on to nothing */
-.oob-trail.oob-trail-2::before { right: calc(50% - 9px); }
 .oob-node { position: relative; min-width: 0; padding-right: 0.6rem; }
 .oob-node-dot { position: relative; z-index: 1; width: 18px; height: 18px; border-radius: 50%;
                 box-sizing: border-box; border: 2px solid var(--oob-black);
@@ -225,7 +226,7 @@ p, li { line-height: 1.5; }
 .oob-node-role { color: var(--oob-muted); font-size: 0.85rem; margin-top: 0.75rem; }
 .oob-node.oob-here .oob-node-role { color: var(--oob-red); }
 .oob-node-name { font-weight: 700; font-size: 1.02rem; color: var(--oob-black);
-                 letter-spacing: -0.01em; overflow-wrap: break-word; hyphens: auto; }
+                 letter-spacing: -0.01em; overflow-wrap: anywhere; hyphens: auto; }
 /* a shared audience's name opens its listen links (a closed <details>, so no script) */
 .oob-node-more summary { list-style: none; cursor: pointer; display: inline; }
 .oob-node-more summary::-webkit-details-marker { display: none; }
@@ -271,6 +272,11 @@ p, li { line-height: 1.5; }
   /* phones: the listen block spans the card from the left to the right margin */
   .oob-listen { width: 100%; }
   .oob-cover { width: 60px; height: 60px; font-size: 1.25rem; }
+  /* four nodes (far) share about 320px: smaller names, so most fit their column */
+  .oob-trail[style*="--oob-nodes: 4"] .oob-node { padding-right: 0.35rem; }
+  .oob-trail[style*="--oob-nodes: 4"] .oob-node-name { font-size: 0.85rem; }
+  .oob-trail[style*="--oob-nodes: 4"] .oob-node-role { font-size: 0.78rem; }
+  .oob-trail[style*="--oob-nodes: 4"] .oob-caret { margin-left: 0.25em; }
   /* feedback row on phones: 👍 👎 "Already knew it" on one line, "More like this" below */
   [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
     [data-testid="stHorizontalBlock"] { padding: 1rem !important; }  /* same left margin */
@@ -404,7 +410,7 @@ def _links_html(links: dict[str, str]) -> str:
 def trail(names: list[str], links: list[dict[str, str] | None] | None = None) -> str:
     """The path as a line with nodes: hollow for your artist and the shared audiences, the
     red dot for the suggestion. Nodes sit at the start of equal columns, so with three of them
-    they fall at 0, 1/3 and 2/3 of the line, which runs on to the right edge.
+    they fall at 0, 1/3 and 2/3 of the width, and the line ends on the last one.
 
     ``links`` (one entry per node, None = plain name) turns a shared audience's name into a
     closed ``<details>``: a tap opens its Spotify / YouTube / ... links under it, no script."""
@@ -414,11 +420,12 @@ def trail(names: list[str], links: list[dict[str, str] | None] | None = None) ->
         role = TRAIL_ROLES[0] if i == 0 else TRAIL_ROLES[2] if last else TRAIL_ROLES[1]
         node_links = links[i] if links and 0 < i < len(names) - 1 else None
         if node_links:
-            # the caret stays on the line of the last word, never alone on a new line
-            head, _, tail = name.rpartition(" ")
+            # the caret stays with the last letter, never alone on a new line; the rest of
+            # the word can still wrap when it is wider than its column ("FKOFF1963" on phones)
+            head, tail = name[:-1], name[-1:]
             label = (
                 "<details class='oob-node-more'><summary class='oob-node-name' "
-                f"title='Listen to {escape(name)}'>{escape(head + ' ' if head else '')}"
+                f"title='Listen to {escape(name)}'>{escape(head)}"
                 f"<span class='oob-nowrap'>{escape(tail)}"
                 "<span class='oob-caret' aria-hidden='true'></span></span></summary>"
                 f"<div class='oob-node-links'>{_links_html(node_links)}</div></details>"
@@ -432,8 +439,8 @@ def trail(names: list[str], links: list[dict[str, str] | None] | None = None) ->
     return (
         "<div class='oob-why-band'>"
         "<div class='oob-why-label'>Why this artist · each step is a shared audience</div>"
-        f"<div class='oob-trail{' oob-trail-2' if len(names) == 2 else ''}' "
-        f"style='grid-template-columns: repeat({len(names)}, 1fr)'>"
+        f"<div class='oob-trail' lang='en' "  # lang: hyphens: auto needs it
+        f"style='--oob-nodes: {len(names)}; grid-template-columns: repeat({len(names)}, 1fr)'>"
         f"{''.join(nodes)}</div></div>"
     )
 
