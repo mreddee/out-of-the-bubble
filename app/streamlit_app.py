@@ -266,6 +266,23 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
     # picks with no artist at all at this distance and tier (with quotas, every pick that has
     # one gets a slot on the first page)
     missing = [sd for sd in seeds if sd not in {s.seed for s in everyone}] if everyone else []
+    # ...split into picks with nothing at all and picks whose artists all share more fans with
+    # another pick (so they are listed under that one): "nothing" would be wrong for these
+    blocked = known | {r for sd in seeds for r in data.related.get(sd, ())}
+    shared = [
+        sd
+        for sd in missing
+        if recommend(
+            [sd],
+            distance,
+            tier,
+            data.neighbors_of,
+            data.artists,
+            exclude=blocked,
+            k=1,
+            related=data.related,
+        )
+    ]
     st.session_state.round += 1
     st.session_state.answers = {"distance": distance, "tier": tier}
     st.session_state.shown |= {s.artist_id for s in items}
@@ -277,7 +294,8 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
         "items": items,
         "exhausted": True,  # set by prepare_next
         "short": short,
-        "missing": missing,
+        "missing": [sd for sd in missing if sd not in shared],
+        "shared": shared,
         "contributors": [sd for sd in seeds if sd not in missing],
         "alternatives": [],
         # a full list from only some picks: alternatives that include the others
@@ -449,12 +467,17 @@ def screen_results(data: ServingData) -> None:
         names = [data.artists[sd].name for sd in r["missing"]]
         st.markdown(
             theme.shortfall_note(
-                len(r["items"]), r["distance"], r["tier"], names, bool(r["alternatives"])
+                len(r["items"]),
+                r["distance"],
+                r["tier"],
+                names,
+                bool(r["alternatives"]),
+                [data.artists[sd].name for sd in r.get("shared", [])],
             ),
             unsafe_allow_html=True,
         )
         try_buttons(data, "top", r["alternatives"])
-    elif r.get("missing"):  # a full list, but some picks gave nothing at this distance
+    elif r.get("missing") or r.get("shared"):  # a full list, but not from every pick
         st.markdown(
             theme.missing_note(
                 [data.artists[sd].name for sd in r["contributors"]],
@@ -462,15 +485,21 @@ def screen_results(data: ServingData) -> None:
                 r["distance"],
                 r["tier"],
                 bool(r["missing_alternatives"]),
+                [data.artists[sd].name for sd in r.get("shared", [])],
             ),
             unsafe_allow_html=True,
         )
         try_buttons(data, "top", r["missing_alternatives"])
+    stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     if r["distance"] != "near" and r["items"]:
+        where = "one step closer to your artists, so they show up under Near"
+        if r["distance"] == "far":
+            where = "closer to your artists, so they show up under Near or Sideways"
         st.markdown(
-            "<div class='oob-why'>The shared audiences on each trail are one step closer to "
-            "your artists, so they show up under Near rather than here; the ones in your tier "
-            "are listed at the end.</div>",
+            f"<div class='oob-why'>The shared audiences on each trail are {where} rather than "
+            "here"
+            + ("; the ones in your tier are listed at the end." if stones else ".")
+            + "</div>",
             unsafe_allow_html=True,
         )
     st.write("")
@@ -500,17 +529,19 @@ def screen_results(data: ServingData) -> None:
     elif not r.get("short"):  # a short list already says so above the cards
         st.markdown(
             "<div class='oob-why'>That's every artist we can link to your picks for these "
-            "answers. Try another distance or tier for more:</div>",
+            "answers."
+            + (" Try another distance or tier for more:" if r["alternatives"] else "")
+            + "</div>",
             unsafe_allow_html=True,
         )
         try_buttons(data, "end", r["alternatives"])
 
-    stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     if stones:
+        steps = "a step or two" if r["distance"] == "far" else "one step"
         st.markdown(
             theme.step_header(None, "Stepping stones in your tier")
             + "<div class='oob-why'>They connect your artists to the suggestions above and are "
-            f"{escape(TIER_LABELS[r['tier']][0].lower())} too, just one step closer to what "
+            f"{escape(TIER_LABELS[r['tier']][0].lower())} too, just {steps} closer to what "
             "you already know.</div>",
             unsafe_allow_html=True,
         )

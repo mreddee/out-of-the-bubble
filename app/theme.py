@@ -482,10 +482,30 @@ def _either(names: list[str]) -> str:
     return " or ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
 
 
-def shortfall_note(n: int, distance: str, tier: str, missing: list[str], offer: bool = True) -> str:
+def _both(names: list[str]) -> str:
+    """ "A", "A and B", "A, B and C"."""
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
+def _shared_clause(many: str, steps: str, shared: list[str], others: str) -> str:
+    """Picks whose artists at this distance are all claimed by another pick (each candidate
+    belongs to the pick it shares the most fans with): they have some, so "nothing" would be
+    wrong."""
+    return f"the {many} {steps} from {_both(shared)} share even more fans with {others}"
+
+
+def shortfall_note(
+    n: int,
+    distance: str,
+    tier: str,
+    missing: list[str],
+    offer: bool = True,
+    shared: list[str] | None = None,
+) -> str:
     """Why a list has fewer than 8 artists (or none): a distance never borrows artists from
     another, so popular picks can leave ``near`` short. ``missing`` = picks with no artist at
-    this distance and tier; ``offer`` = "Try ..." buttons follow."""
+    this distance and tier; ``shared`` = picks whose artists all went to another pick;
+    ``offer`` = "Try ..." buttons follow."""
     one, many = TIER_NOUNS[tier]
     steps = STEPS_AWAY[distance]
     why = (
@@ -501,24 +521,42 @@ def shortfall_note(n: int, distance: str, tier: str, missing: list[str], offer: 
         text = f"Only {n} {many} are {steps} from your picks: {why}."
     if missing and n:
         text += f" Nothing {steps} from {_either(missing)}."
+    if shared and n:
+        clause = _shared_clause(many, steps, shared, "your other picks")
+        text += f" {clause[0].upper()}{clause[1:]}."
     if offer:
         text += " Try another distance or tier:"
     return f"<div class='oob-why'>{escape(text)}</div>"
 
 
 def missing_note(
-    contributors: list[str], missing: list[str], distance: str, tier: str, offer: bool
+    contributors: list[str],
+    missing: list[str],
+    distance: str,
+    tier: str,
+    offer: bool,
+    shared: list[str] | None = None,
 ) -> str:
     """A full list that comes from only some of the picks says which ones gave nothing, e.g.
-    "All from SOPHIE: no niche artist is one step from Charli xcx or Caroline Polachek." """
-    one, _ = TIER_NOUNS[tier]
-    text = f"no {one} is {STEPS_AWAY[distance]} from {_either(missing)}."
+    "All from SOPHIE: no niche artist is one step from Charli xcx or Caroline Polachek."
+    ``missing`` = picks with no artist at all; ``shared`` = picks whose artists all share
+    more fans with another pick ("the niche artists two steps from Metallica share even more
+    fans with your other picks")."""
+    one, many = TIER_NOUNS[tier]
+    steps = STEPS_AWAY[distance]
+    others = contributors[0] if len(contributors) == 1 else "your other picks"
+    parts = []
+    if missing:
+        parts.append(f"no {one} is {steps} from {_either(missing)}")
+    if shared:
+        parts.append(_shared_clause(many, steps, shared, others))
+    text = "; ".join(parts) + "."
     if len(contributors) == 1:
         text = f"All from {contributors[0]}: {text}"
     else:
         text = text[0].upper() + text[1:]
     if offer:
-        text += f" To include {'it' if len(missing) == 1 else 'them'}, try:"
+        text += f" To include {'it' if len(missing) + len(shared or []) == 1 else 'them'}, try:"
     return f"<div class='oob-why'>{escape(text)}</div>"
 
 

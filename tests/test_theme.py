@@ -109,3 +109,21 @@ def test_a_full_list_names_the_picks_that_gave_nothing() -> None:
     two = missing_note(["A", "B"], ["C"], "sideways", "hidden_gems", False)
     assert "No hidden gem is two steps from C." in two and "try" not in two
     assert "Try another" not in shortfall_note(3, "near", "niche", [], offer=False)
+
+
+def test_a_pick_whose_artists_went_to_another_pick_is_not_said_to_have_nothing() -> None:
+    # Metallica has niche artists two steps away, but they share more fans with Slayer & co.
+    note = missing_note(["Slayer", "Megadeth"], [], "sideways", "niche", True, ["Metallica"])
+    assert (
+        "The niche artists two steps from Metallica share even more fans with your other picks."
+        in note
+    )
+    assert "no niche artist" not in note.lower() and "To include it, try:" in note
+    both = missing_note(["SOPHIE"], ["A"], "near", "niche", False, ["B", "C"])
+    assert (
+        "All from SOPHIE: no niche artist is one step from A; the niche artists one step from "
+        "B and C share even more fans with SOPHIE." in both
+    )
+    short = shortfall_note(3, "near", "hidden_gems", [], offer=False, shared=["X"])
+    assert "Nothing" not in short
+    assert "The hidden gems one step from X share even more fans with your other picks." in short
