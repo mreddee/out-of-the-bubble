@@ -53,6 +53,7 @@ class ArtistInfo:
     top_genre: str | None = None
     country: str | None = None
     disambiguation: str | None = None
+    latin_name: str | None = None  # "Ichiko Aoba" for 青葉市子: see data.latin_name
 
 
 @dataclass(frozen=True)

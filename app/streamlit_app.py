@@ -113,24 +113,35 @@ def load_data() -> ServingData:
         return holder["data"]
 
 
+def shown_name(a: ArtistInfo) -> str:
+    """The name as shown in chips, trails and notes: "青葉市子 (Ichiko Aoba)" when the
+    MusicBrainz name is in another script, so a reader of Latin script recognizes it."""
+    return f"{a.name} ({a.latin_name})" if a.latin_name else a.name
+
+
 def label(a: ArtistInfo) -> str:
-    extra = f" ({a.disambiguation})" if a.disambiguation else ""
-    return f"{a.name}{extra}"
+    """A search result: "高田みどり (Midori Takada, percussionist)", "Nirvana (60s band)"."""
+    extra = ", ".join(p for p in (a.latin_name, a.disambiguation) if p)
+    return f"{a.name} ({extra})" if extra else a.name
 
 
 def meta_line(a: ArtistInfo) -> str:
     parts = [a.top_genre.capitalize() if a.top_genre else None, a.country]
     if not any(parts):  # no genre nor country on MusicBrainz: describe the tier instead
         parts = [TIER_LABELS.get(a.tier, (None, None))[1]]
-    return " · ".join(p for p in parts if p)
+    # the card title keeps the MusicBrainz name; its Latin form leads the line below it
+    return " · ".join(p for p in [a.latin_name, *parts] if p)
 
 
 def listen_links(a: ArtistInfo) -> dict[str, str]:
     q = quote_plus(a.name)
+    # Spotify and Bandcamp list most artists under a Latin name (Ichiko Aoba, Molchat Doma),
+    # YouTube channels often carry both: it gets the MusicBrainz name.
+    latin = quote_plus(a.latin_name or a.name)
     return {
-        "Spotify": f"https://open.spotify.com/search/{quote_plus(a.name)}",
+        "Spotify": f"https://open.spotify.com/search/{latin}",
         "YouTube": f"https://www.youtube.com/results?search_query={q}",
-        "Bandcamp": f"https://bandcamp.com/search?q={q}&item_type=b",
+        "Bandcamp": f"https://bandcamp.com/search?q={latin}&item_type=b",
         "MusicBrainz": f"https://musicbrainz.org/artist/{a.mbid}",
     }
 
@@ -170,7 +181,9 @@ def screen_questions(data: ServingData) -> None:
     if seeds:
         cols = st.columns(len(seeds))
         for col, a in zip(cols, list(seeds), strict=True):
-            if col.button(f"✕ {data.artists[a].name}", key=f"rm{a}", use_container_width=True):
+            if col.button(
+                f"✕ {shown_name(data.artists[a])}", key=f"rm{a}", use_container_width=True
+            ):
                 seeds.remove(a)
                 st.rerun()
     if len(seeds) < MAX_SEEDS:
@@ -445,7 +458,7 @@ def feedback_row(data: ServingData, s: Suggestion, position: int, a: ArtistInfo)
         icon=":material/arrow_forward:",
         icon_position="right",
     ):
-        run(data, [s.artist_id], r["distance"], r["tier"], title=f"More like {a.name}")
+        run(data, [s.artist_id], r["distance"], r["tier"], title=f"More like {shown_name(a)}")
         st.rerun()
 
 
@@ -459,12 +472,12 @@ def screen_results(data: ServingData) -> None:
     st.markdown(
         f"<div class='oob-results-title'>"
         f"{escape(theme.results_title(r['title'], len(r['items'])))}</div>"
-        f"{theme.chips([data.artists[a].name for a in r['seeds']])}"
+        f"{theme.chips([shown_name(data.artists[a]) for a in r['seeds']])}"
         f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
     )
     if r.get("short"):  # fewer than 8 artists at this distance and tier, maybe none
-        names = [data.artists[sd].name for sd in r["missing"]]
+        names = [shown_name(data.artists[sd]) for sd in r["missing"]]
         st.markdown(
             theme.shortfall_note(
                 len(r["items"]),
@@ -472,7 +485,7 @@ def screen_results(data: ServingData) -> None:
                 r["tier"],
                 names,
                 bool(r["alternatives"]),
-                [data.artists[sd].name for sd in r.get("shared", [])],
+                [shown_name(data.artists[sd]) for sd in r.get("shared", [])],
             ),
             unsafe_allow_html=True,
         )
@@ -480,12 +493,12 @@ def screen_results(data: ServingData) -> None:
     elif r.get("missing") or r.get("shared"):  # a full list, but not from every pick
         st.markdown(
             theme.missing_note(
-                [data.artists[sd].name for sd in r["contributors"]],
-                [data.artists[sd].name for sd in r["missing"]],
+                [shown_name(data.artists[sd]) for sd in r["contributors"]],
+                [shown_name(data.artists[sd]) for sd in r["missing"]],
                 r["distance"],
                 r["tier"],
                 bool(r["missing_alternatives"]),
-                [data.artists[sd].name for sd in r.get("shared", [])],
+                [shown_name(data.artists[sd]) for sd in r.get("shared", [])],
             ),
             unsafe_allow_html=True,
         )
@@ -514,7 +527,7 @@ def screen_results(data: ServingData) -> None:
                     a.name,
                     meta_line(a),
                     listen_links(a),
-                    [data.artists[x].name for x in path],
+                    [shown_name(data.artists[x]) for x in path],
                     [listen_links(data.artists[x]) for x in path],
                 ),
                 unsafe_allow_html=True,

@@ -7,7 +7,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from app.core.data import SearchKey, ServingData, fold, normalize
+from app.core.data import SearchKey, ServingData, fold, latin_name, normalize
 from app.core.recommend import (
     BRIDGE_TEMPLATES,
     CHAIN_TEMPLATES,
@@ -232,6 +232,7 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     assert [a.name for a in data.search("bjork")] == ["Björk"]  # once, not twice
     assert len(data.search_keys) == 4  # 3 names + 1 new alias form; artist 7 is unknown
     assert data.related == {0: frozenset({2}), 2: frozenset({0})}
+    assert data.artists[0].latin_name is None  # Latin names need no second form
     assert data.neighbors_of([0, 1, 2, 99]) == {
         0: {2: pytest.approx(0.6), 1: pytest.approx(0.3)},
         1: {},
@@ -452,3 +453,18 @@ def test_alternatives_go_one_distance_further_or_one_tier_better_known() -> None
     # nothing is further than far: one distance closer instead, never a dead end
     assert alternatives("far", "hidden_gems") == [("sideways", "hidden_gems"), ("far", "niche")]
     assert alternatives("far", "less_known") == [("sideways", "less_known")]
+
+
+def test_names_in_another_script_get_their_latin_form_from_the_sort_name() -> None:
+    assert latin_name("青葉市子", "Aoba, Ichiko") == "Ichiko Aoba"
+    assert latin_name("シートベルツ", "Seatbelts, The") == "The Seatbelts"
+    assert latin_name("Молчат Дома", "Molchat Doma") == "Molchat Doma"
+    assert latin_name("登坂広臣", "Tosaka, Hiroomi,") == "Hiroomi Tosaka"  # stray comma
+    assert latin_name("Björk", "Björk") is None  # already Latin
+    assert latin_name("Israel Kamakawiwoʻole", "Kamakawiwoʻole, Israel") is None  # ʻ is Latin
+    assert latin_name("Дурной Вкус", "Дурной Вкус") is None  # no Latin sort name
+    assert (
+        latin_name("上原ひろみ ザ・トリオ・プロジェクト", "Uehara, Hiromi, Trio Project, The")
+        is None
+    )
+    assert latin_name("케빈", None) is None

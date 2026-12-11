@@ -283,7 +283,9 @@ Things learned while designing it:
 - **Search** ignores case, accents and punctuation (MusicBrainz writes "alt‐J" with the Unicode
   hyphen U+2010), transliterates ø / ł / æ, `&` → *and*, `$` → *s*, merges initials ("R.E.M." =
   *rem*), matches surnames and parts of words, knows 118 k MusicBrainz aliases and tolerates
-  typos (edit distance with rapidfuzz, anchored on the other words of the query).
+  typos (edit distance with rapidfuzz, anchored on the other words of the query). Names in
+  another script also show their Latin form, from MusicBrainz's sort name ("青葉市子 (Ichiko
+  Aoba)", "Молчат Дома (Molchat Doma)"), which the Spotify and Bandcamp links search for.
 - **Visual identity "Radio svizzera"**: paper background, black, one signal red used for one
   thing at a time (the logo, the step number, the active choice), Inter ExtraBold titles, thin
   rules. The logo — a ring crossed by a red staff, with the note that has left it — is an

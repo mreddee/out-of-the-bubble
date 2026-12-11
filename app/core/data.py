@@ -86,6 +86,30 @@ def _join_initials(tokens: list[str]) -> list[str]:
     return out
 
 
+def _mostly_latin(text: str) -> bool:
+    """True if most letters are Latin ("Israel Kamakawiwoʻole" too; modifier letters such
+    as ʻ do not count)."""
+    letters = [c for c in text if c.isalpha() and unicodedata.category(c) != "Lm"]
+    latin = sum("LATIN" in unicodedata.name(c, "") for c in letters)
+    return latin * 2 > len(letters)
+
+
+def latin_name(name: str, sort_name: str | None) -> str | None:
+    """The Latin-script name of an artist whose name is in another script, from MusicBrainz's
+    sort name: "Aoba, Ichiko" -> "Ichiko Aoba" for 青葉市子, "Seatbelts, The" -> "The
+    Seatbelts", "Molchat Doma" for Молчат Дома. None when the name is already Latin, or the
+    sort name is not Latin or has more than one comma ("Uehara, Hiromi, Trio Project, The").
+    The sort name is the one official romanization; aliases also hold typos meant as search
+    hints ("Ryuichi Sakamamoto")."""
+    if not name or not sort_name or _mostly_latin(name) or not _mostly_latin(sort_name):
+        return None
+    parts = [p.strip() for p in sort_name.strip().rstrip(",").split(",")]
+    if len(parts) > 2 or not all(parts):
+        return None
+    out = " ".join(reversed(parts))
+    return None if out.casefold() == name.casefold() else out
+
+
 def normalize(text: str) -> str:
     """Search form of a name: "alt‐J" -> "alt j", "MØ" -> "mo", "A$AP Rocky" -> "asap rocky".
 
@@ -158,10 +182,12 @@ class ServingData:
         # The system allocator returns freed memory to the OS (mimalloc keeps it) and avoids
         # apache/arrow#50471 on Streamlit's short-lived script threads.
         pa.set_memory_pool(pa.system_memory_pool())
-        index = pq.read_table(
-            folder / "artist_index.parquet",
-            columns=["artist_id", "artist_mbid", "name", "listeners", "disambiguation"],
-        ).to_pydict()
+        index_file = folder / "artist_index.parquet"
+        columns = ["artist_id", "artist_mbid", "name", "listeners", "disambiguation"]
+        if "sort_name" in pq.read_schema(index_file).names:
+            columns.append("sort_name")
+        index = pq.read_table(index_file, columns=columns).to_pydict()
+        sort_names = index.get("sort_name") or [None] * len(index["artist_id"])
         popularity = pq.read_table(folder / "artist_popularity.parquet")
         pop = {
             a: (t, g, c)
@@ -174,18 +200,29 @@ class ServingData:
             )
         }
         artists = {}
-        for a, mbid, name, listeners, disambiguation in zip(
+        for a, mbid, name, listeners, disambiguation, sort_name in zip(
             index["artist_id"],
             index["artist_mbid"],
             index["name"],
             index["listeners"],
             index["disambiguation"],
+            sort_names,
             strict=True,
         ):
             if not name:  # no MusicBrainz metadata: cannot be shown, so never used
                 continue
             tier, genre, country = pop[a]
-            artists[a] = ArtistInfo(a, mbid, name, listeners, tier, genre, country, disambiguation)
+            artists[a] = ArtistInfo(
+                a,
+                mbid,
+                name,
+                listeners,
+                tier,
+                genre,
+                country,
+                disambiguation,
+                latin_name(name, sort_name),
+            )
 
         # Memory matters (Community Cloud guarantees ~690 MB): read the 11 M rows in batches
         # straight into numpy, never holding a second full copy as an Arrow table.

@@ -277,6 +277,9 @@ p, li { line-height: 1.5; }
   .oob-trail[style*="--oob-nodes: 4"] .oob-node-name { font-size: 0.85rem; }
   .oob-trail[style*="--oob-nodes: 4"] .oob-node-role { font-size: 0.78rem; }
   .oob-trail[style*="--oob-nodes: 4"] .oob-caret { margin-left: 0.25em; }
+  /* ...and the caret may drop alone below a name that fills the column ("Whitemary"), rather
+     than splitting its last letter off */
+  .oob-trail[style*="--oob-nodes: 4"] .oob-nowrap { white-space: normal; }
   /* feedback row on phones: 👍 👎 "Already knew it" on one line, "More like this" below */
   [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
     [data-testid="stHorizontalBlock"] { padding: 1rem !important; }  /* same left margin */
