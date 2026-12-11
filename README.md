@@ -67,10 +67,13 @@ cases are handled explicitly:
 - **Short and empty lists.** A short list is never topped up from another distance, otherwise
   the distance knob would not be felt. Very popular picks (Bob Dylan, Taylor Swift) have almost
   only mainstream neighbours, so `near` can give a few artists or none — on 18 test sets × 3
-  tiers, `near` was short or empty in 26 cases out of 54, `sideways` in 1, `far` never. The app
+  tiers, `near` was short or empty in 26 cases out of 54, `sideways` in 1, `far` never. Lesser
+  known picks can leave `far` empty too: a closed circle of fans (three Korean artists whose
+  100 neighbours all sit within two steps) has nothing three steps away. The app
   then says why ("Only 5 hidden gems are one step from your picks… Nothing one step from
   Radiohead or Massive Attack") and offers **Try Sideways · Hidden gems →**-style buttons for
-  the next distance or a better-known tier, only when they have a full list.
+  the next distance (`sideways` from `far`) or a better-known tier, only when they have a full
+  list.
 - **Picks that gave nothing.** A full list can still come from only some of your picks. With
   Charli xcx, Caroline Polachek and SOPHIE in *Near · Niche* all 8 come from SOPHIE, and the
   app says why, with *Try* buttons only for the options that do include the other picks: "All
