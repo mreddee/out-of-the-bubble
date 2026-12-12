@@ -609,6 +609,19 @@ def screen_results(data: ServingData) -> None:
             unsafe_allow_html=True,
         )
         try_buttons(data, "top", r["alternatives"])
+    elif r.get("missing") or r.get("shared"):  # a full list, but not from every pick
+        st.markdown(
+            theme.missing_note(
+                [shown_name(data.artists[sd]) for sd in r["contributors"]],
+                [shown_name(data.artists[sd]) for sd in r["missing"]],
+                r["distance"],
+                r["tier"],
+                bool(r["missing_alternatives"]),
+                [shown_name(data.artists[sd]) for sd in r.get("shared", [])],
+            ),
+            unsafe_allow_html=True,
+        )
+        try_buttons(data, "top", r["missing_alternatives"])
     stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     if r["distance"] != "near" and r["items"]:
         where = "one step closer to your artists, so they show up under Near"
@@ -657,21 +670,6 @@ def screen_results(data: ServingData) -> None:
             unsafe_allow_html=True,
         )
         try_buttons(data, "end", r["alternatives"])
-
-    # a full list, but not from every pick: said after the cards, so the list comes first
-    if not r.get("short") and (r.get("missing") or r.get("shared")):
-        st.markdown(
-            theme.missing_note(
-                [shown_name(data.artists[sd]) for sd in r["contributors"]],
-                [shown_name(data.artists[sd]) for sd in r["missing"]],
-                r["distance"],
-                r["tier"],
-                bool(r["missing_alternatives"]),
-                [shown_name(data.artists[sd]) for sd in r.get("shared", [])],
-            ),
-            unsafe_allow_html=True,
-        )
-        try_buttons(data, "missing", r["missing_alternatives"])
 
     if stones:
         steps = "a step or two" if r["distance"] == "far" else "one step"
