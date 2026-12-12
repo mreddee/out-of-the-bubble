@@ -552,3 +552,26 @@ def test_one_character_finds_only_names_of_one_character() -> None:
     assert [a.name for a in data.search("+")] == ["+"]
     assert [a.name for a in data.search("嵐")] == ["嵐"]
     assert data.search(" ") == []
+
+
+def test_a_namesake_of_a_shown_artist_or_of_a_step_is_never_suggested() -> None:
+    # 0 -> 1 "Trigga" and 0 -> 2 another "Trigga"; 0 -> 3 "NAV" -> 4 another "NAV"
+    artists = {
+        0: ArtistInfo(0, "m0", "Seed", 5000, "mainstream"),
+        1: ArtistInfo(1, "m1", "Trigga", 300, "less_known"),
+        2: ArtistInfo(2, "m2", "Trigga", 250, "less_known"),
+        3: ArtistInfo(3, "m3", "NAV", 900, "less_known"),
+        4: ArtistInfo(4, "m4", "NAV", 400, "less_known"),
+        5: ArtistInfo(5, "m5", "Other", 400, "less_known"),
+    }
+    graph = {0: {1: 0.9, 2: 0.8, 3: 0.7}, 3: {4: 0.9, 5: 0.5}}
+
+    def neighbors_of(ids):
+        return {i: graph.get(i, {}) for i in ids}
+
+    near = [s.artist_id for s in recommend([0], "near", "less_known", neighbors_of, artists)]
+    assert near.count(1) + near.count(2) == 1  # one "Trigga" per page
+    later = recommend([0], "near", "less_known", neighbors_of, artists, exclude={1})
+    assert 2 not in [s.artist_id for s in later]  # nor on the next page
+    side = [s.artist_id for s in recommend([0], "sideways", "less_known", neighbors_of, artists)]
+    assert 4 not in side and 5 in side  # never "Seed > NAV > NAV"

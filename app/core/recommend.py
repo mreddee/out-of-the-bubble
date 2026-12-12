@@ -199,11 +199,16 @@ def recommend(
         scores, best = level(hops)
         owner = _owners(best)
         taken = chosen()
-        pool = {
-            c: v
-            for c, v in scores.items()
-            if c not in taken and (pool_owner is None or owner[c] == pool_owner)
-        }
+        taken_names = {artists[c].name.casefold() for c in taken}
+        pool: dict[int, float] = {}
+        by_name: dict[str, int] = {}  # one artist per name on a page: the higher score
+        for c, v in sorted(scores.items(), key=lambda cv: (-cv[1], cv[0])):
+            name = artists[c].name.casefold()
+            if c in taken or name in taken_names or name in by_name:
+                continue
+            if pool_owner is None or owner[c] == pool_owner:
+                pool[c] = v
+                by_name[name] = c
         via = {c: best[c][0][1] for c in pool if len(best[c][0]) > 2}
         got = _mmr(pool, neighbors_of, n, via, already=[s.artist_id for _, _, s in picks])
         picks.extend((hops, owner[c], Suggestion(c, scores[c], *best[c])) for c in got)
@@ -230,6 +235,11 @@ def recommend(
     return [sug for _, sug in sorted(keyed, key=lambda kv: kv[0])][:k]
 
 
+def _name(artists: Mapping[int, ArtistInfo], artist_id: int) -> str | None:
+    info = artists.get(artist_id)
+    return info.name.casefold() if info else None
+
+
 def _owners(best_path: Mapping[int, tuple]) -> dict[int, int]:
     """The seed each candidate belongs to: the first artist of its strongest path."""
     return {c: path[0] for c, (path, _) in best_path.items()}
@@ -247,6 +257,10 @@ def _candidates(
     """Scores and strongest path of the tier's artists exactly ``hops`` away (steps 1-4)."""
     too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
     blocked = _Blocked(seeds, artists, same_project)
+    # A second artist with the name of one already shown (or known) reads as a repeat: two
+    # "Trigga" cards in one session, "NAV > NAV" as a trail. Usually listens credited to the
+    # wrong namesake, like the seeds' namesakes above.
+    taken_names = {artists[x].name.casefold() for x in excluded if x in artists}
     scores: dict[int, float] = {}
     best_path: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
     for seed in seeds:
@@ -258,6 +272,8 @@ def _candidates(
                 or node in too_close
                 or info is None
                 or info.tier != tier
+                or info.name.casefold() in taken_names
+                or any(_name(artists, x) == info.name.casefold() for x in path[1:-1])
             ):
                 continue
             strength = _product(sims)
