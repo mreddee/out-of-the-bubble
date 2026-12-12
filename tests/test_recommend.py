@@ -209,9 +209,10 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     pq.write_table(
         pa.table(
             {
-                "artist_id": pa.array([2, 0, 0, 0], pa.int32()),
-                "neighbor_id": pa.array([0, 1, 2, 3], pa.int32()),
-                "similarity": pa.array([0.6, 0.3, 0.6, 0.9], pa.float32()),
+                "artist_id": pa.array([2, 0, 0, 0, 1], pa.int32()),
+                "neighbor_id": pa.array([0, 1, 2, 3, 2], pa.int32()),
+                "similarity": pa.array([0.6, 0.3, 0.6, 0.9, 0.4], pa.float32()),
+                "co_listeners": pa.array([12, 5, 30, 40, 8], pa.int32()),
             }
         ),
         tmp_path / "artist_neighbors.parquet",
@@ -246,13 +247,16 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     assert data.artists[2].disambiguation is None  # "Sigur Rós (SIGUR RÓS)" says nothing
     assert data.neighbors_of([0, 1, 2, 99]) == {
         0: {2: pytest.approx(0.6), 1: pytest.approx(0.3)},
-        1: {},
+        1: {2: pytest.approx(0.4)},
         2: {0: pytest.approx(0.6)},
     }
-    # who lists 0 / 2 among its own neighbors (the placeholder 3 is gone)
-    assert data.reverse_neighbors_of([0, 2]) == {
+    # who lists 0 / 1 / 2 among its own neighbors (the placeholder 3 is gone). Thresholds by the
+    # tier of the artist keeping the link: 0 (less known) lists 1 from 5 shared listeners (< 10);
+    # 1 (hidden gem) lists 2 from 8 (>= 7)
+    assert data.reverse_neighbors_of([0, 1, 2]) == {
         0: {2: pytest.approx(0.6)},
-        2: {0: pytest.approx(0.6)},
+        1: {},
+        2: {0: pytest.approx(0.6), 1: pytest.approx(0.4)},
     }
     assert [a.name for a in data.search("bjo")] == ["Björk", "Bjorn"]  # accent-insensitive
     assert [a.name for a in data.search("ros")] == ["Sigur Rós"]  # inner match
@@ -614,3 +618,21 @@ def test_near_uses_reverse_links_only_when_its_own_neighbors_are_short() -> None
     assert set(ids(full)) == {10, 11, 12}  # 3 is enough for k=3: no reverse links
     side = recommend([0], "sideways", "niche", neighbors_of, artists, reverse_of=reverse_of)
     assert 20 not in ids(side)  # near only
+
+
+def test_sideways_and_far_never_repeat_an_artist_that_near_reaches_backwards() -> None:
+    # 20 is two steps away (0 -> 2 -> 20) and also lists seed 0 among its own neighbors: near
+    # shows it (when short, or on a later page), so sideways must not show it again
+    edges = {**EDGES, 2: {0: 0.8, 5: 0.7, 20: 0.6}}
+
+    def nb(ids):
+        return {a: edges[a] for a in ids if a in edges}
+
+    def reverse_of(ids):
+        return {a: {20: 0.3} if a == 0 else {} for a in ids}
+
+    artists = {**ARTISTS, 20: ArtistInfo(20, "m20", "A20", 100, "niche")}
+    assert 20 in ids(recommend([0], "sideways", "niche", nb, artists))
+    near = recommend([0], "near", "niche", nb, artists, reverse_of=reverse_of)
+    side = recommend([0], "sideways", "niche", nb, artists, reverse_of=reverse_of)
+    assert 20 in ids(near) and 20 not in ids(side) and set(ids(side)) == {3, 4, 5}

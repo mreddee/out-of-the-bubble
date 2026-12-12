@@ -67,10 +67,16 @@ cases are handled explicitly:
 - **Short and empty lists.** A short list is never topped up from another distance, otherwise
   the distance knob would not be felt. Very popular picks (Bob Dylan, Taylor Swift) have almost
   only mainstream neighbours in their own top 100. When `near` has fewer than 8, it also uses
-  the artists that keep a pick among *their* top neighbours (similarity ≥ 0.25): 132 niche
-  artists list Bob Dylan or Bruce Springsteen although neither lists them. With very popular
-  picks, *Near · Niche* went from 26 full lists out of 159 to 141, *Near · Hidden gems* from
-  13 to 141; a list can still be short (Radiohead has no such link above 0.19). Lesser
+  the artists that keep a pick among *their* top neighbours (similarity ≥ 0.25, at least 10
+  shared listeners, 7 for hidden gems, which have only 20–49 listeners in all): niche artists
+  list Bob Dylan or Bruce Springsteen although neither lists them. `sideways` and `far` never
+  repeat those artists. On 159 sets of very popular picks, *Near · Niche* went from 26 full
+  lists to 109, *Near · Hidden gems* from 13 to 86; on all 3,411 audit cases (famous and
+  lesser-known picks × 9 answers) 3,115 lists are full, 205 short, 91 empty. A list can still
+  be short (Radiohead has no such link above 0.19). Known limit: projects of the picks that
+  MusicBrainz does not link to them (The Sessions Band for Springsteen, The Rolling Thunder
+  Revue for Dylan) can be suggested; counting artists credited together on the same listen
+  should fix it at the next data refresh. Lesser
   known picks can leave `far` empty too: a closed circle of fans (three Korean artists whose
   100 neighbours all sit within two steps) has nothing three steps away. The app
   then says why ("Only 5 hidden gems are one step from your picks… Nothing one step from

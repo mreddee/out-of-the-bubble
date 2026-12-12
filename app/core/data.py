@@ -23,7 +23,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.core.recommend import ArtistInfo
+from app.core.recommend import REVERSE_MIN_CO_LISTENERS, ArtistInfo
 
 TABLES = ("artist_index", "artist_popularity", "artist_neighbors")
 OPTIONAL_TABLES = ("artist_relations", "artist_aliases")  # missing in older snapshots
@@ -207,6 +207,8 @@ class ServingData:
     search_keys: list[SearchKey]
     snapshot: str
     related: dict[int, frozenset[int]]  # same-project relationships (band members, aliases...)
+    # numpy uint8 array, co-listeners per link capped at 255 (~11 MB): only reverse links use it
+    co_listeners: object = None
 
     @classmethod
     def from_folder(cls, folder: Path, snapshot: str) -> ServingData:
@@ -267,20 +269,26 @@ class ServingData:
         source = np.empty(n, dtype=np.int32)
         neighbor_ids = np.empty(n, dtype=np.int32)
         similarities = np.empty(n, dtype=np.float32)
+        has_co = "co_listeners" in parquet.schema_arrow.names
+        co_listeners = np.full(n, 255, dtype=np.uint8)  # older snapshots: no filter
         at = 0
-        columns = ["artist_id", "neighbor_id", "similarity"]
+        columns = ["artist_id", "neighbor_id", "similarity"] + (["co_listeners"] if has_co else [])
         for batch in parquet.iter_batches(batch_size=500_000, columns=columns):
             k = batch.num_rows
             source[at : at + k] = batch.column("artist_id").to_numpy()
             neighbor_ids[at : at + k] = batch.column("neighbor_id").to_numpy()
             similarities[at : at + k] = batch.column("similarity").to_numpy()
+            if has_co:
+                co = batch.column("co_listeners").to_numpy()
+                co_listeners[at : at + k] = np.minimum(co, 255).astype(np.uint8)
             at += k
         if source.size and not bool(np.all(source[:-1] <= source[1:])):
             order = np.argsort(source, kind="stable")  # the export is sorted; this is a fallback
-            source, neighbor_ids, similarities = (
+            source, neighbor_ids, similarities, co_listeners = (
                 source[order],
                 neighbor_ids[order],
                 similarities[order],
+                co_listeners[order],
             )
         size = max(int(source.max(initial=0)), max(artists, default=0)) + 1
         offsets = np.concatenate([[0], np.cumsum(np.bincount(source, minlength=size))])
@@ -320,6 +328,7 @@ class ServingData:
             offsets=offsets.astype(np.int64),
             neighbor_ids=neighbor_ids,
             similarities=similarities,
+            co_listeners=co_listeners,
             search_keys=search_keys,
             snapshot=snapshot,
             related={a: frozenset(b) for a, b in related.items()},
@@ -374,18 +383,28 @@ class ServingData:
     def reverse_neighbors_of(self, ids: Iterable[int]) -> Mapping[int, Mapping[int, float]]:
         """The artists that have each of ``ids`` among *their* top neighbors. NPMI is
         symmetric, but each artist keeps only its top 100: thousands of niche artists list Bob
-        Dylan, while Bob Dylan's 100 are all better known. A scan of the neighbor array (about
-        10 ms per artist), so it costs no memory; used only when ``near`` is short."""
+        Dylan, while Bob Dylan's 100 are all better known. Only links with at least
+        REVERSE_MIN_CO_LISTENERS shared listeners (by the tier of the artist keeping the link).
+        A scan of the neighbor array (about 10 ms per
+        artist), so it costs no memory; used by ``recommend(reverse_of=...)``."""
         import numpy as np
 
         out: dict[int, dict[int, float]] = {}
         for a in ids:
             rows = np.flatnonzero(self.neighbor_ids == a)
             sources = np.searchsorted(self.offsets, rows, side="right") - 1
+            co = (
+                self.co_listeners[rows].tolist()
+                if self.co_listeners is not None
+                else [255] * len(rows)  # no counts: no filter
+            )
             out[a] = {
                 int(src): float(sim)
-                for src, sim in zip(sources.tolist(), self.similarities[rows].tolist(), strict=True)
-                if src in self.artists
+                for src, sim, c in zip(
+                    sources.tolist(), self.similarities[rows].tolist(), co, strict=True
+                )
+                # links from too few shared fans are noise
+                if src in self.artists and c >= REVERSE_MIN_CO_LISTENERS[self.artists[src].tier]
             }
         return out
 

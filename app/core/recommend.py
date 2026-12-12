@@ -41,6 +41,12 @@ MIN_HOP_SIMILARITY = 0.35
 # a link that only the other artist keeps (it lists the seed among its top 100), used when near
 # is short: below the hop threshold, since the seed's own 100th neighbor is often ~0.35
 REVERSE_MIN_SIMILARITY = 0.25
+# ...and at least this many shared listeners, by the tier of the artist that keeps the link
+# (ServingData.reverse_neighbors_of): 8 shared fans made Ralph Molina (niche) "one step" from
+# Bruce Springsteen. Proportional to the tier's typical audience: a hidden gem has 20-49
+# listeners in all, so 10 would ask for 20-50% of them (famous picks, Near · Hidden gems: 141 ->
+# 21 full lists out of 159, vs 86 with 7).
+REVERSE_MIN_CO_LISTENERS = {"mainstream": 10, "less_known": 10, "niche": 10, "hidden_gems": 7}
 BEAM = 30  # neighbors followed from each intermediate artist
 MMR_LAMBDA = 0.7  # 1.0 = pure relevance, 0.0 = pure diversity
 SAME_BRIDGE_REDUNDANCY = 0.5  # two suggestions reached through the same intermediate artist
@@ -162,7 +168,10 @@ def recommend(
     reverse_of: NeighborsOf | None = None,
 ) -> list[Suggestion]:
     """``reverse_of`` (artists that list a seed among their own neighbors) widens ``near`` when
-    the seeds' own neighbors give fewer than ``k``: see ``_with_reverse``."""
+    the seeds' own neighbors give fewer than ``k`` (see ``_with_reverse``); ``sideways`` and
+    ``far`` then never suggest those artists, since ``near`` shows them (on a later page if
+    not on the first): one artist, one distance."""
+    back: dict[int, dict[int, float]] = {}
     if reverse_of is not None and HOPS.get(distance) == 1:
         args = (distance, tier, neighbors_of, artists, exclude, k, related)
         got = recommend(seeds, *args)
@@ -170,6 +179,8 @@ def recommend(
             return got
         widened = _with_reverse(set(seeds), neighbors_of, reverse_of)
         return recommend(seeds, distance, tier, widened, artists, exclude, k, related)
+    if reverse_of is not None:
+        back = _reverse_links(set(seeds), reverse_of)
     seeds = sorted(set(seeds))
     if not seeds:
         raise ValueError("at least one seed artist is needed")
@@ -186,7 +197,14 @@ def recommend(
     def level(hops: int) -> tuple[dict[int, float], dict[int, tuple]]:
         if hops not in cache:
             cache[hops] = _candidates(
-                seeds, hops, tier, neighbors_of, artists, excluded, same_project
+                seeds,
+                hops,
+                tier,
+                neighbors_of,
+                artists,
+                excluded,
+                same_project,
+                {a for row in back.values() for a in row},
             )
         return cache[hops]
 
@@ -248,18 +266,24 @@ def recommend(
     return [sug for _, sug in sorted(keyed, key=lambda kv: kv[0])][:k]
 
 
-def _with_reverse(
-    seeds: set[int], neighbors_of: NeighborsOf, reverse_of: NeighborsOf
-) -> NeighborsOf:
-    """The seeds' neighbors plus the artists that list a seed among their own top neighbors
-    with similarity >= REVERSE_MIN_SIMILARITY. Each artist keeps only its top 100, so popular
-    seeds keep only popular neighbors: Bob Dylan + Bruce Springsteen + Radiohead had no niche
-    artist one step away, while 132 niche artists list Dylan or Springsteen. Their links are
-    weaker than the seeds' own, so they score lower and come after them."""
-    back = {
+def _reverse_links(seeds: set[int], reverse_of: NeighborsOf) -> dict[int, dict[int, float]]:
+    """Per seed, the artists that list it among their own top neighbors with similarity >=
+    REVERSE_MIN_SIMILARITY (``reverse_of`` keeps those with enough co-listeners)."""
+    return {
         s: {a: v for a, v in row.items() if v >= REVERSE_MIN_SIMILARITY}
         for s, row in reverse_of(seeds).items()
     }
+
+
+def _with_reverse(
+    seeds: set[int], neighbors_of: NeighborsOf, reverse_of: NeighborsOf
+) -> NeighborsOf:
+    """The seeds' neighbors plus their reverse links (``_reverse_links``). Each artist keeps
+    only its top 100, so popular seeds keep only popular neighbors: Bob Dylan + Bruce
+    Springsteen + Radiohead had no niche artist one step away, while many niche artists list
+    Dylan or Springsteen. Their links are
+    weaker than the seeds' own, so they score lower and come after them."""
+    back = _reverse_links(seeds, reverse_of)
 
     def widened(ids: Iterable[int]) -> Mapping[int, Mapping[int, float]]:
         ids = list(ids)
@@ -289,9 +313,13 @@ def _candidates(
     artists: Mapping[int, ArtistInfo],
     excluded: set[int],
     same_project: Collection[int] = (),
+    one_step_back: Collection[int] = (),
 ) -> tuple[dict[int, float], dict[int, tuple[tuple[int, ...], tuple[float, ...]]]]:
-    """Scores and strongest path of the tier's artists exactly ``hops`` away (steps 1-4)."""
+    """Scores and strongest path of the tier's artists exactly ``hops`` away (steps 1-4).
+    ``one_step_back`` = the seeds' reverse links, one step away like their own neighbors."""
     too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
+    if hops > 1:
+        too_close |= set(one_step_back)
     blocked = _Blocked(seeds, artists, same_project)
     # A second artist with the name of one already shown (or known) reads as a repeat: two
     # "Trigga" cards in one session, "NAV > NAV" as a trail. Usually listens credited to the
