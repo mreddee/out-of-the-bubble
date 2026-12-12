@@ -381,11 +381,14 @@ def full_alternatives(
     tier: str,
     known: set[int],
     include: list[int] | None = None,
+    shown: int = 0,
 ) -> list[tuple[str, str]]:
     """The alternatives (see ``alternatives``) worth a button: a full list of 8 for these
-    picks or, with ``include``, a list with artists from those picks."""
+    picks or, with ``include``, a list with artists from those picks. If none gives 8, the
+    ones that give the most, provided it is more than the ``shown`` artists."""
     out = []
-    for d, t in alternatives(distance, tier):
+    partial = []  # (artists, rank, option): used when no alternative gives a full list
+    for rank, (d, t) in enumerate(alternatives(distance, tier)):
         got = recommend(
             seeds, d, t, data.neighbors_of, data.artists, exclude=known, related=data.related
         )
@@ -393,6 +396,19 @@ def full_alternatives(
             out.append((d, t))
             if len(out) == 2:  # two buttons at most, the closest to the request
                 break
+        elif not include and len(got) > shown:
+            partial.append((-len(got), rank, (d, t)))
+    if not out and not include and not partial:  # then any other distance and tier
+        near = set(alternatives(distance, tier)) | {(distance, tier)}
+        others = [(d, t) for d in DISTANCES for t in TIERS if (d, t) not in near]
+        for rank, (d, t) in enumerate(others, start=len(near)):
+            got = recommend(
+                seeds, d, t, data.neighbors_of, data.artists, exclude=known, related=data.related
+            )
+            if len(got) > shown:
+                partial.append((-len(got), rank, (d, t)))
+    if not out and partial:  # never a dead end: the alternatives that give the most artists
+        out = [option for *_, option in sorted(partial)[:2]]
     return out
 
 
@@ -423,7 +439,9 @@ def prepare_next(data: ServingData) -> None:
     r["exhausted"] = not r["next"]
     if r["exhausted"]:
         known = set(st.session_state.seeds) | set(r["seeds"])
-        r["alternatives"] = full_alternatives(data, r["seeds"], r["distance"], r["tier"], known)
+        r["alternatives"] = full_alternatives(
+            data, r["seeds"], r["distance"], r["tier"], known, shown=len(r["items"])
+        )
         # nothing here and no button: maybe nothing anywhere (picks with too few shared fans)
         r["isolated"] = (
             not r["items"]
