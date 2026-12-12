@@ -177,12 +177,12 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     pq.write_table(
         pa.table(
             {
-                "artist_id": pa.array([0, 1, 2], pa.int32()),
-                "artist_mbid": ["m0", "m1", "m2"],
-                "name": ["Björk", "Bjorn", "Sigur Rós"],
-                "sort_name": ["Björk", "Bjorn", "Sigur Rós"],
-                "disambiguation": [None, None, None],
-                "listeners": pa.array([900, 30, 500], pa.int32()),
+                "artist_id": pa.array([0, 1, 2, 3], pa.int32()),
+                "artist_mbid": ["m0", "m1", "m2", "9be7f096-97ec-4615-8957-8d40b5dcbc41"],
+                "name": ["Björk", "Bjorn", "Sigur Rós", "[traditional]"],
+                "sort_name": ["Björk", "Bjorn", "Sigur Rós", "[traditional]"],
+                "disambiguation": [None, None, None, None],
+                "listeners": pa.array([900, 30, 500, 1094], pa.int32()),
             }
         ),
         tmp_path / "artist_index.parquet",
@@ -190,10 +190,10 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     pq.write_table(
         pa.table(
             {
-                "artist_id": pa.array([0, 1, 2], pa.int32()),
-                "tier": ["less_known", "hidden_gems", "less_known"],
-                "top_genre": ["art pop", None, "post-rock"],
-                "country": ["IS", None, "IS"],
+                "artist_id": pa.array([0, 1, 2, 3], pa.int32()),
+                "tier": ["less_known", "hidden_gems", "less_known", "less_known"],
+                "top_genre": ["art pop", None, "post-rock", None],
+                "country": ["IS", None, "IS", None],
             }
         ),
         tmp_path / "artist_popularity.parquet",
@@ -201,9 +201,9 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     pq.write_table(
         pa.table(
             {
-                "artist_id": pa.array([2, 0, 0], pa.int32()),
-                "neighbor_id": pa.array([0, 1, 2], pa.int32()),
-                "similarity": pa.array([0.6, 0.3, 0.6], pa.float32()),
+                "artist_id": pa.array([2, 0, 0, 0], pa.int32()),
+                "neighbor_id": pa.array([0, 1, 2, 3], pa.int32()),
+                "similarity": pa.array([0.6, 0.3, 0.6, 0.9], pa.float32()),
             }
         ),
         tmp_path / "artist_neighbors.parquet",
@@ -232,6 +232,8 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     assert [a.name for a in data.search("bjork")] == ["Björk"]  # once, not twice
     assert len(data.search_keys) == 4  # 3 names + 1 new alias form; artist 7 is unknown
     assert data.related == {0: frozenset({2}), 2: frozenset({0})}
+    # a MusicBrainz placeholder is neither shown, searched nor a neighbor
+    assert 3 not in data.artists and data.search("traditional") == []
     assert data.artists[0].latin_name is None  # Latin names need no second form
     assert data.neighbors_of([0, 1, 2, 99]) == {
         0: {2: pytest.approx(0.6), 1: pytest.approx(0.3)},
