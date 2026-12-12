@@ -162,6 +162,7 @@ p, li { line-height: 1.5; }
   display: inline-block; padding: 0.2rem 0.6rem; margin: 0 0.35rem 0.4rem 0;
   border: 1px solid var(--oob-rule); background: var(--oob-white);
   font-size: 0.86rem; font-weight: 600; color: var(--oob-black);
+  max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere;
 }
 .oob-muted { color: var(--oob-muted); font-size: 0.92rem; }
 /* artist cards: the bordered block is the stVerticalBlock holding the card head */
@@ -188,6 +189,10 @@ p, li { line-height: 1.5; }
             letter-spacing: -0.045em; color: var(--oob-black); }
 .oob-meta { color: var(--oob-muted); font-size: 0.95rem; margin-top: 0.35rem; }
 .oob-card-id { flex: 1 1 auto; }
+/* a single word wider than the card ("Llanfairpwllgwyngyll…") wraps instead of pushing the
+   page sideways on phones: the flex children may shrink below their content */
+.oob-card-id > div:last-child, .oob-title-row { min-width: 0; }
+.stApp .oob-name, .oob-meta { overflow-wrap: anywhere; min-width: 0; }
 /* the listen block hugs the right edge, also when a long name pushes it onto its own line;
    it is as wide as its widest line ("or YouTube · Bandcamp · MusicBrainz") and the button
    stretches to exactly that width */
