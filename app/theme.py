@@ -14,6 +14,7 @@ Every artist name goes through ``html.escape``: names come from MusicBrainz, not
 from __future__ import annotations
 
 import itertools
+import re
 import unicodedata
 from html import escape
 
@@ -631,15 +632,32 @@ def results_title(template: str, n: int, isolated: bool = False) -> str:
 # MusicBrainz genres are lowercase: these words are acronyms ("edm" -> EDM, "uk garage" -> UK
 # garage, "contemporary r&b" -> contemporary R&B); "j-pop", "k-pop" stay as they are.
 GENRE_ACRONYMS = frozenset(
-    {"edm", "r&b", "ebm", "idm", "mpb", "aor", "opm", "uk", "us", "nwobhm", "asmr", "dnb", "ccm"}
+    {
+        "edm",
+        "r&b",
+        "ebm",
+        "idm",
+        "mpb",
+        "aor",
+        "opm",
+        "uk",
+        "us",
+        "nwobhm",
+        "asmr",
+        "dnb",
+        "ccm",
+        "nrg",
+        "c86",
+    }
 )
 
 
 def genre_label(genre: str, capitalize: bool = True) -> str:
     """A genre as shown: acronyms in capitals, the first letter capitalized for the card
     ("Contemporary R&B"), left lowercase in the search menu ("contemporary R&B")."""
-    words = [w.upper() if w in GENRE_ACRONYMS else w for w in genre.split(" ")]
-    text = " ".join(words)
+    # split on hyphens too: "hi-nrg" -> "hi-NRG" ("Hi-NRG" on a card)
+    parts = re.split(r"([ -])", genre)
+    text = "".join(w.upper() if w in GENRE_ACRONYMS else w for w in parts)
     return text[:1].upper() + text[1:] if capitalize else text
 
 

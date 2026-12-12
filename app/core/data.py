@@ -15,6 +15,7 @@ import heapq
 import itertools
 import logging
 import math
+import re
 import sys
 import time
 import unicodedata
@@ -106,6 +107,18 @@ SPECIAL_PURPOSE_ARTISTS = frozenset(
         "80a8851f-444c-4539-892b-ad2a49292aa9",  # [language instruction]
     }
 )
+
+# Invisible characters inside a name: Unicode tag characters (U+E0000-E007F) and bidi
+# embedding controls. MusicBrainz has entries such as "Ca\U000e0031roline Po\U000e0031lachek"
+# (disambiguation "C\U000e0031aroline..."): uploads that imitate a real artist and look
+# identical to it on screen, so a "niche Caroline Polachek" could be suggested. Zero-width
+# joiners stay (emoji sequences, Indic scripts).
+_HIDDEN_CHARS = re.compile("[\U000e0000-\U000e007f\u202a-\u202e\u2066-\u2069]")
+
+
+def disguised(name: str) -> bool:
+    """A name with invisible characters that make it look like another (see above)."""
+    return bool(_HIDDEN_CHARS.search(name))
 
 
 def _mostly_latin(text: str) -> bool:
@@ -231,8 +244,8 @@ class ServingData:
             sort_names,
             strict=True,
         ):
-            if not name or mbid in SPECIAL_PURPOSE_ARTISTS:
-                continue  # no MusicBrainz metadata, or a placeholder: never shown, never a step
+            if not name or mbid in SPECIAL_PURPOSE_ARTISTS or disguised(name):
+                continue  # no metadata, a placeholder or a look-alike: never shown nor a step
             tier, genre, country = pop[a]
             artists[a] = ArtistInfo(
                 a,
@@ -242,7 +255,8 @@ class ServingData:
                 tier,
                 genre,
                 country,
-                disambiguation,
+                # "Black Party (Black Party)" in the menu says nothing: 50 artists have that
+                None if (disambiguation or "").casefold() == name.casefold() else disambiguation,
                 latin_name(name, sort_name),
             )
 
@@ -372,8 +386,17 @@ class ServingData:
         ("luccio dalla" -> "lucio dalla"), see ``_corrections``; those results rank lower.
         """
         q = _search_form(query)
-        if len(q.replace(" ", "")) < 2:
+        if not q:
             return []
+        if len(q.replace(" ", "")) < 2:
+            # one character matches inside thousands of names: only names of one character
+            # ("X", "V", "+", "嵐"), never a part of a word nor a typo correction
+            exact = {}
+            for k in self.search_keys:
+                if k.compact == q and k.popularity > exact.get(k.artist_id, -math.inf):
+                    exact[k.artist_id] = k.popularity
+            top = heapq.nlargest(limit, ((score, -a) for a, score in exact.items()))
+            return [self.artists[-neg_id] for _, neg_id in top]
         best = self._scores(q)
         exact_name = any(score >= EXACT_BONUS - ALIAS_PENALTY for score in best.values())
         if len(best) < limit and not exact_name:

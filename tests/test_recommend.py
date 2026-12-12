@@ -188,7 +188,7 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
                 "artist_mbid": ["m0", "m1", "m2", "9be7f096-97ec-4615-8957-8d40b5dcbc41"],
                 "name": ["Björk", "Bjorn", "Sigur Rós", "[traditional]"],
                 "sort_name": ["Björk", "Bjorn", "Sigur Rós", "[traditional]"],
-                "disambiguation": [None, None, None, None],
+                "disambiguation": [None, None, "SIGUR RÓS", None],
                 "listeners": pa.array([900, 30, 500, 1094], pa.int32()),
             }
         ),
@@ -242,6 +242,7 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
     # a MusicBrainz placeholder is neither shown, searched nor a neighbor
     assert 3 not in data.artists and data.search("traditional") == []
     assert data.artists[0].latin_name is None  # Latin names need no second form
+    assert data.artists[2].disambiguation is None  # "Sigur Rós (SIGUR RÓS)" says nothing
     assert data.neighbors_of([0, 1, 2, 99]) == {
         0: {2: pytest.approx(0.6), 1: pytest.approx(0.3)},
         1: {},
@@ -534,3 +535,20 @@ def test_the_latin_form_of_a_name_is_searched_as_a_name(tmp_path) -> None:
     data = ServingData.from_folder(tmp_path, "test")
     assert data.artists[0].latin_name == "Ryuichi Sakamoto"
     assert [a.name for a in data.search("sakamoto")] == ["坂本龍一", "Alva Noto + Ryuichi Sakamoto"]
+
+
+def test_look_alike_names_with_invisible_characters_are_spotted() -> None:
+    from app.core.data import disguised
+
+    assert disguised("Ca\U000e0031roline Po\U000e0031lachek")  # tag characters
+    assert disguised("L\u202aord H\u202aoroz")  # a bidi embedding control
+    assert not disguised("Caroline Polachek")
+    assert not disguised("👁\u200d🗨📲")  # a zero-width joiner in an emoji is fine
+
+
+def test_one_character_finds_only_names_of_one_character() -> None:
+    data = _search_data([("X", 1370), ("XTC", 3000), ("+", 837), ("嵐", 203), ("Max", 900)])
+    assert [a.name for a in data.search("x")] == ["X"]  # not inside XTC or Max
+    assert [a.name for a in data.search("+")] == ["+"]
+    assert [a.name for a in data.search("嵐")] == ["嵐"]
+    assert data.search(" ") == []

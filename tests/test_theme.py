@@ -150,6 +150,8 @@ def test_genre_acronyms_keep_their_capitals() -> None:
     from app.theme import genre_label
 
     assert genre_label("contemporary r&b") == "Contemporary R&B"
+    assert genre_label("hi-nrg") == "Hi-NRG" and genre_label("c86") == "C86"
+    assert genre_label("j-pop") == "J-pop"
     assert genre_label("edm") == "EDM" and genre_label("uk garage") == "UK garage"
     assert genre_label("j-pop") == "J-pop" and genre_label("post-rock") == "Post-rock"
     assert genre_label("trap edm", capitalize=False) == "trap EDM"
