@@ -60,6 +60,7 @@ from app.core.recommend import (  # noqa: E402
     Suggestion,
     alternatives,
     explain,
+    near_reason,
     recommend,
     refill,
     stepping_stones,
@@ -581,6 +582,7 @@ def screen_results(data: ServingData) -> None:
                 [shown_name(data.artists[sd]) for sd in r.get("shared", [])],
                 shown_name(data.artists[r["seeds"][0]]) if len(r["seeds"]) == 1 else None,
                 r.get("isolated", False),
+                near_reason(r["seeds"], r["tier"], data.neighbors_of, data.artists),
             ),
             unsafe_allow_html=True,
         )

@@ -530,6 +530,13 @@ def _shared_clause(many: str, steps: str, shared: list[str], others: str) -> str
     return f"the {many} {steps} from {_both(shared)} share even more fans with {others}"
 
 
+NEAR_REASONS = {
+    "better_known": "their fans mostly play better-known names",
+    "lesser_known": "their fans mostly play lesser-known names",
+    "few": "only a few artists share enough fans with them in our listening data",
+}
+
+
 def shortfall_note(
     n: int,
     distance: str,
@@ -539,13 +546,15 @@ def shortfall_note(
     shared: list[str] | None = None,
     source: str | None = None,
     isolated: bool = False,
+    reason: str = "better_known",
 ) -> str:
     """Why a list has fewer than 8 artists (or none): a distance never borrows artists from
     another, so popular picks can leave ``near`` short. ``missing`` = picks with no artist at
     this distance and tier; ``shared`` = picks whose artists all went to another pick;
     ``offer`` = "Try ..." buttons follow; ``source`` = the one artist of "More like this",
     named instead of "your picks"; ``isolated`` = no answer at all gives an artist, so the
-    reason is too few shared fans, not the distance or tier."""
+    reason is too few shared fans, not the distance or tier; ``reason`` = why ``near`` is short
+    (``recommend.near_reason``: "few", "better_known" or "lesser_known")."""
     if isolated and n == 0:
         who, verb = (source, "shares") if source else ("Your picks", "share")
         nxt = "try More like this on another artist" if source else "try other artists"
@@ -556,11 +565,8 @@ def shortfall_note(
         return f"<div class='oob-why'>{escape(text)}</div>"
     one, many = TIER_NOUNS[tier]
     steps = STEPS_AWAY[distance]
-    why = (
-        "their fans mostly play better-known names"
-        if distance == "near"
-        else "few chains of shared fans reach this tier"
-    )
+    far_why = "few chains of shared fans reach this tier"
+    why = NEAR_REASONS[reason] if distance == "near" else far_why
     picks = source or "your picks"
     if n == 0:
         text = f"No {one} is {steps} from {picks}: {why}."

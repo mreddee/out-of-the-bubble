@@ -83,6 +83,14 @@ def test_short_and_empty_lists_say_why() -> None:
     assert "No less known artist is one step" in empty and "Nothing" not in empty
     assert "A, B or C" in shortfall_note(2, "far", "niche", ["A", "B", "C"])
     assert "&lt;i&gt;" in shortfall_note(2, "near", "niche", ["<i>"])  # names are escaped
+    assert "better-known names" in note and "better-known" not in shortfall_note(
+        2, "near", "niche", [], reason="few"
+    )
+    assert "only a few artists share enough fans" in shortfall_note(
+        2, "near", "niche", [], reason="few"
+    )
+    assert "lesser-known names" in shortfall_note(2, "near", "niche", [], reason="lesser_known")
+    assert "few chains" in shortfall_note(2, "far", "niche", [], reason="few")  # near only
     assert results_title("Your {n} artists", 5) == "Your 5 artists"
     assert results_title("Your {n} artists", 1) == "Your 1 artist"
     assert results_title("More like X", 3) == "More like X"

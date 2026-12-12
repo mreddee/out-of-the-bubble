@@ -425,6 +425,29 @@ def alternatives(distance: str, tier: str) -> list[tuple[str, str]]:
     return out
 
 
+FEW_NEIGHBORS = 25  # fewer neighbors per pick on average: "few artists share their fans"
+TIER_RANK = {"mainstream": 0, "less_known": 1, "niche": 2, "hidden_gems": 3}
+
+
+def near_reason(
+    seeds: Collection[int], tier: str, neighbors_of: NeighborsOf, artists: Mapping[int, ArtistInfo]
+) -> str:
+    """Why ``near`` has fewer than 8 artists in ``tier``: ``"few"`` if the picks share enough
+    fans with only a few artists at all (under FEW_NEIGHBORS each, on average), otherwise
+    ``"better_known"`` or ``"lesser_known"``, where most of their neighbors are. In the short
+    lists measured, even hidden gems have mostly better-known neighbors, so "better-known" is
+    wrong only for picks with few neighbors."""
+    table = neighbors_of(seeds)
+    seeds = set(seeds)
+    found = [x for s in seeds for x in table.get(s, {}) if x in artists and x not in seeds]
+    if len(found) < FEW_NEIGHBORS * len(seeds):
+        return "few"
+    rank = TIER_RANK[tier]
+    more = sum(TIER_RANK.get(artists[x].tier, 0) < rank for x in found)
+    less = sum(TIER_RANK.get(artists[x].tier, 0) > rank for x in found)
+    return "lesser_known" if less > more else "better_known"
+
+
 def refill(
     fresh: list[Suggestion], previous: list[Suggestion], k: int = 8, round_: int = 0
 ) -> list[Suggestion]:

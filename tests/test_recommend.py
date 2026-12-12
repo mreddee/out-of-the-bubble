@@ -17,6 +17,7 @@ from app.core.recommend import (
     alternatives,
     explain,
     explanation,
+    near_reason,
     recommend,
     refill,
     stepping_stones,
@@ -575,3 +576,18 @@ def test_a_namesake_of_a_shown_artist_or_of_a_step_is_never_suggested() -> None:
     assert 2 not in [s.artist_id for s in later]  # nor on the next page
     side = [s.artist_id for s in recommend([0], "sideways", "less_known", neighbors_of, artists)]
     assert 4 not in side and 5 in side  # never "Seed > NAV > NAV"
+
+
+def test_near_reason_tells_few_neighbors_from_better_or_lesser_known_ones() -> None:
+    # seed 0 has 5 neighbors (under FEW_NEIGHBORS): the reason is how few, not their tier
+    assert near_reason([0], "niche", neighbors_of, ARTISTS) == "few"
+    tiers = {i: "mainstream" if i < 20 else "hidden_gems" for i in range(1, 40)}
+    artists = {i: ArtistInfo(i, str(i), f"B{i}", 100, t) for i, t in tiers.items()}
+    artists[0] = ArtistInfo(0, "0", "B0", 100, "niche")
+    edges = {0: {i: 0.5 for i in range(1, 40)}}
+
+    def nb(ids):
+        return {a: edges[a] for a in ids if a in edges}
+
+    assert near_reason([0], "niche", nb, artists) == "lesser_known"  # 20 hidden gems vs 19
+    assert near_reason([0], "hidden_gems", nb, artists) == "better_known"
