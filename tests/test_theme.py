@@ -154,3 +154,10 @@ def test_genre_acronyms_keep_their_capitals() -> None:
     assert genre_label("j-pop") == "J-pop" and genre_label("post-rock") == "Post-rock"
     assert genre_label("trap edm", capitalize=False) == "trap EDM"
     assert genre_label("music") == "Music"  # "us" is matched as a word, never inside one
+
+
+def test_initials_skip_leading_punctuation() -> None:
+    assert initials("[IVY]") == "I"
+    assert initials("...And You Will Know Us by the Trail of Dead") == "AY"
+    assert initials("(((O)))") == "O" and initials("!!!") == "!"
+    assert initials("$uicideboy$") == "$" and initials("Lucio Dalla") == "LD"

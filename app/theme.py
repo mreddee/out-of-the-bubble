@@ -13,6 +13,8 @@ Every artist name goes through ``html.escape``: names come from MusicBrainz, not
 
 from __future__ import annotations
 
+import itertools
+import unicodedata
 from html import escape
 
 BLACK = "#111111"
@@ -399,8 +401,14 @@ def step_header(number: int | None, title: str) -> str:
 
 
 def initials(name: str) -> str:
-    """Up to two letters for a cover: "Lucio Dalla" -> "LD", "MØ" -> "M", "宇多田" -> "宇"."""
-    words = [w for w in name.replace("-", " ").split() if w[:1].isalnum()]
+    """Up to two letters for a cover: "Lucio Dalla" -> "LD", "MØ" -> "M", "宇多田" -> "宇",
+    "[IVY]" -> "I", "...And You Will Know Us" -> "AY". Leading punctuation is skipped,
+    symbols that are part of the name are kept ("$uicideboy$" -> "$")."""
+    stripped = (
+        "".join(itertools.dropwhile(lambda c: unicodedata.category(c).startswith("P"), w))
+        for w in name.replace("-", " ").split()
+    )
+    words = [w for w in stripped if w[:1].isalnum() or w[:1] == "$"]
     if not words:
         return name[:1] or "?"
     letters = [words[0][0]] + ([words[1][0]] if len(words) > 1 else [])
