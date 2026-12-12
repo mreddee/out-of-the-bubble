@@ -371,6 +371,24 @@ class ServingData:
                 }
         return out
 
+    def reverse_neighbors_of(self, ids: Iterable[int]) -> Mapping[int, Mapping[int, float]]:
+        """The artists that have each of ``ids`` among *their* top neighbors. NPMI is
+        symmetric, but each artist keeps only its top 100: thousands of niche artists list Bob
+        Dylan, while Bob Dylan's 100 are all better known. A scan of the neighbor array (about
+        10 ms per artist), so it costs no memory; used only when ``near`` is short."""
+        import numpy as np
+
+        out: dict[int, dict[int, float]] = {}
+        for a in ids:
+            rows = np.flatnonzero(self.neighbor_ids == a)
+            sources = np.searchsorted(self.offsets, rows, side="right") - 1
+            out[a] = {
+                int(src): float(sim)
+                for src, sim in zip(sources.tolist(), self.similarities[rows].tolist(), strict=True)
+                if src in self.artists
+            }
+        return out
+
     def search(self, query: str, limit: int = 10) -> list[ArtistInfo]:
         """Artists matching ``query``, ignoring case, accents and punctuation.
 

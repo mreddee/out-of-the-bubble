@@ -66,8 +66,11 @@ cases are handled explicitly:
 
 - **Short and empty lists.** A short list is never topped up from another distance, otherwise
   the distance knob would not be felt. Very popular picks (Bob Dylan, Taylor Swift) have almost
-  only mainstream neighbours, so `near` can give a few artists or none — on 18 test sets × 3
-  tiers, `near` was short or empty in 26 cases out of 54, `sideways` in 1, `far` never. Lesser
+  only mainstream neighbours in their own top 100. When `near` has fewer than 8, it also uses
+  the artists that keep a pick among *their* top neighbours (similarity ≥ 0.25): 132 niche
+  artists list Bob Dylan or Bruce Springsteen although neither lists them. With very popular
+  picks, *Near · Niche* went from 26 full lists out of 159 to 141, *Near · Hidden gems* from
+  13 to 141; a list can still be short (Radiohead has no such link above 0.19). Lesser
   known picks can leave `far` empty too: a closed circle of fans (three Korean artists whose
   100 neighbours all sit within two steps) has nothing three steps away. The app
   then says why ("Only 5 hidden gems are one step from your picks… Nothing one step from

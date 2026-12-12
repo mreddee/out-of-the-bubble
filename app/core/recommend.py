@@ -38,6 +38,9 @@ TIERS = ("less_known", "niche", "hidden_gems")
 # ~25th percentile of the published top-100 NPMI similarities (0.366): every hop of a sideways /
 # far chain must be in the top three quarters of all neighbor links.
 MIN_HOP_SIMILARITY = 0.35
+# a link that only the other artist keeps (it lists the seed among its top 100), used when near
+# is short: below the hop threshold, since the seed's own 100th neighbor is often ~0.35
+REVERSE_MIN_SIMILARITY = 0.25
 BEAM = 30  # neighbors followed from each intermediate artist
 MMR_LAMBDA = 0.7  # 1.0 = pure relevance, 0.0 = pure diversity
 SAME_BRIDGE_REDUNDANCY = 0.5  # two suggestions reached through the same intermediate artist
@@ -156,7 +159,17 @@ def recommend(
     exclude: Collection[int] = (),
     k: int = 8,
     related: Mapping[int, Collection[int]] | None = None,
+    reverse_of: NeighborsOf | None = None,
 ) -> list[Suggestion]:
+    """``reverse_of`` (artists that list a seed among their own neighbors) widens ``near`` when
+    the seeds' own neighbors give fewer than ``k``: see ``_with_reverse``."""
+    if reverse_of is not None and HOPS.get(distance) == 1:
+        args = (distance, tier, neighbors_of, artists, exclude, k, related)
+        got = recommend(seeds, *args)
+        if len(got) >= k:
+            return got
+        widened = _with_reverse(set(seeds), neighbors_of, reverse_of)
+        return recommend(seeds, distance, tier, widened, artists, exclude, k, related)
     seeds = sorted(set(seeds))
     if not seeds:
         raise ValueError("at least one seed artist is needed")
@@ -233,6 +246,29 @@ def recommend(
         rank_in_seed[sd] = rank_in_seed.get(sd, 0) + 1
         keyed.append(((lvl, rank_in_seed[sd], order.index(sd)), sug))
     return [sug for _, sug in sorted(keyed, key=lambda kv: kv[0])][:k]
+
+
+def _with_reverse(
+    seeds: set[int], neighbors_of: NeighborsOf, reverse_of: NeighborsOf
+) -> NeighborsOf:
+    """The seeds' neighbors plus the artists that list a seed among their own top neighbors
+    with similarity >= REVERSE_MIN_SIMILARITY. Each artist keeps only its top 100, so popular
+    seeds keep only popular neighbors: Bob Dylan + Bruce Springsteen + Radiohead had no niche
+    artist one step away, while 132 niche artists list Dylan or Springsteen. Their links are
+    weaker than the seeds' own, so they score lower and come after them."""
+    back = {
+        s: {a: v for a, v in row.items() if v >= REVERSE_MIN_SIMILARITY}
+        for s, row in reverse_of(seeds).items()
+    }
+
+    def widened(ids: Iterable[int]) -> Mapping[int, Mapping[int, float]]:
+        ids = list(ids)
+        table = dict(neighbors_of(ids))
+        for s in seeds.intersection(ids):
+            table[s] = {**back.get(s, {}), **table.get(s, {})}  # the seed's own links win
+        return table
+
+    return widened
 
 
 def _name(artists: Mapping[int, ArtistInfo], artist_id: int) -> str | None:

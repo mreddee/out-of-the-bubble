@@ -249,6 +249,11 @@ def test_serving_data_from_folder(tmp_path: Path) -> None:
         1: {},
         2: {0: pytest.approx(0.6)},
     }
+    # who lists 0 / 2 among its own neighbors (the placeholder 3 is gone)
+    assert data.reverse_neighbors_of([0, 2]) == {
+        0: {2: pytest.approx(0.6)},
+        2: {0: pytest.approx(0.6)},
+    }
     assert [a.name for a in data.search("bjo")] == ["Björk", "Bjorn"]  # accent-insensitive
     assert [a.name for a in data.search("ros")] == ["Sigur Rós"]  # inner match
     assert [a.name for a in data.search("bjorn")] == ["Bjorn"]  # exact match first
@@ -591,3 +596,21 @@ def test_near_reason_tells_few_neighbors_from_better_or_lesser_known_ones() -> N
 
     assert near_reason([0], "niche", nb, artists) == "lesser_known"  # 20 hidden gems vs 19
     assert near_reason([0], "hidden_gems", nb, artists) == "better_known"
+
+
+def test_near_uses_reverse_links_only_when_its_own_neighbors_are_short() -> None:
+    # 20 and 21 list seed 0 among their own neighbors; 0 does not keep them (top-100 cut)
+    back = {0: {20: 0.3, 21: 0.2, 1: 0.9}}
+
+    def reverse_of(ids):
+        return {a: back.get(a, {}) for a in ids}
+
+    artists = {**ARTISTS, 20: ArtistInfo(20, "m20", "A20", 100, "niche")}
+    artists[21] = ArtistInfo(21, "m21", "A21", 100, "niche")
+    short = at(recommend([0], "near", "niche", neighbors_of, artists, reverse_of=reverse_of), 1)
+    # 10, 11, 12 first (own links score higher), then 20; 21 is under REVERSE_MIN_SIMILARITY
+    assert set(ids(short)) == {10, 11, 12, 20} and ids(short)[-1] == 20
+    full = recommend([0], "near", "niche", neighbors_of, artists, k=3, reverse_of=reverse_of)
+    assert set(ids(full)) == {10, 11, 12}  # 3 is enough for k=3: no reverse links
+    side = recommend([0], "sideways", "niche", neighbors_of, artists, reverse_of=reverse_of)
+    assert 20 not in ids(side)  # near only

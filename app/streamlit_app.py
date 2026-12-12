@@ -307,6 +307,7 @@ def available(data: ServingData, seeds: list[int], distance: str, tier: str) -> 
             data.artists,
             exclude=known,
             related=data.related,
+            reverse_of=data.reverse_neighbors_of,
         )
         counts[key] = len(found)
     return counts[key]
@@ -322,6 +323,7 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
             data.artists,
             exclude=exclude,
             related=data.related,
+            reverse_of=data.reverse_neighbors_of,
         )
 
     known = set(st.session_state.seeds) | set(seeds)
@@ -349,6 +351,7 @@ def run(data: ServingData, seeds: list[int], distance: str, tier: str, title: st
             exclude=blocked,
             k=1,
             related=data.related,
+            reverse_of=data.reverse_neighbors_of,
         )
     ]
     st.session_state.round += 1
@@ -391,7 +394,14 @@ def full_alternatives(
     partial = []  # (artists, rank, option): used when no alternative gives a full list
     for rank, (d, t) in enumerate(alternatives(distance, tier)):
         got = recommend(
-            seeds, d, t, data.neighbors_of, data.artists, exclude=known, related=data.related
+            seeds,
+            d,
+            t,
+            data.neighbors_of,
+            data.artists,
+            exclude=known,
+            related=data.related,
+            reverse_of=data.reverse_neighbors_of,
         )
         if (include and {s.seed for s in got} & set(include)) or (not include and len(got) == 8):
             out.append((d, t))
@@ -404,7 +414,14 @@ def full_alternatives(
         others = [(d, t) for d in DISTANCES for t in TIERS if (d, t) not in near]
         for rank, (d, t) in enumerate(others, start=len(near)):
             got = recommend(
-                seeds, d, t, data.neighbors_of, data.artists, exclude=known, related=data.related
+                seeds,
+                d,
+                t,
+                data.neighbors_of,
+                data.artists,
+                exclude=known,
+                related=data.related,
+                reverse_of=data.reverse_neighbors_of,
             )
             if len(got) > shown:
                 partial.append((-len(got), rank, (d, t)))
@@ -457,6 +474,7 @@ def prepare_next(data: ServingData) -> None:
                     exclude=known,
                     k=1,
                     related=data.related,
+                    reverse_of=data.reverse_neighbors_of,
                 )
                 for d in DISTANCES
                 for t in TIERS
@@ -493,6 +511,7 @@ def next_batch(data: ServingData) -> list[Suggestion]:
         data.artists,
         exclude=exclude,
         related=data.related,
+        reverse_of=data.reverse_neighbors_of,
     )
 
 

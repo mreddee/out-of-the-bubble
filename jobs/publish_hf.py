@@ -196,7 +196,13 @@ def smoke_test(folder: Path) -> list[str]:
         seeds = [h[0].artist_id for h in hits]
         for distance in HOPS:
             got = recommend(
-                seeds, distance, "less_known", data.neighbors_of, data.artists, related=data.related
+                seeds,
+                distance,
+                "less_known",
+                data.neighbors_of,
+                data.artists,
+                related=data.related,
+                reverse_of=data.reverse_neighbors_of,
             )
             sources = {s.path[0] for s in got}
             if any(len(s.path) - 1 != HOPS[distance] for s in got):
