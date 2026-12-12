@@ -12,6 +12,7 @@ from app.theme import (
     shortfall_note,
     show_label,
     step_header,
+    tier_caption,
     trail,
 )
 
@@ -179,3 +180,10 @@ def test_picks_with_no_artist_anywhere_get_their_own_reason():
     one = shortfall_note(0, "far", "niche", [], offer=False, source="Kingsley", isolated=True)
     assert "Kingsley shares too few fans" in one and "another artist" in one
     assert results_title("Your {n} artists", 0, isolated=True) == "No artists to suggest yet"
+
+
+def test_a_tier_with_no_artist_says_so_under_the_option() -> None:
+    assert tier_caption("a small, devoted following", 0, "near") == "none this close to your picks"
+    assert tier_caption("a small, devoted following", 0, "far") == "none at this distance"
+    assert tier_caption("a small, devoted following", 3, "near") == "a small, devoted following"
+    assert tier_caption("barely discovered yet", None, "near") == "barely discovered yet"

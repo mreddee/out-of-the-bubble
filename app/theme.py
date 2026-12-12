@@ -626,6 +626,15 @@ def show_label(n: int | None, more: bool = False) -> str:
     return f"Show {n} more {noun}" if more else f"Show me {n} {noun}"
 
 
+def tier_caption(description: str, n: int | None, distance: str) -> str:
+    """The caption under a tier option: its description, or, when these answers give no
+    artist, that there is none ("none this close to your picks" under Niche for very popular
+    picks in Near). ``n`` = artists at this distance and tier (None: fewer than 3 picks)."""
+    if n != 0:
+        return description
+    return "none this close to your picks" if distance == "near" else "none at this distance"
+
+
 def results_title(template: str, n: int, isolated: bool = False) -> str:
     """ "Your {n} artists" -> "Your 5 artists" / "Your 1 artist"; no artists at all gets its
     own title (``isolated``: none at any distance or tier)."""

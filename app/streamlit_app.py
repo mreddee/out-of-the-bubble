@@ -269,18 +269,21 @@ def screen_questions(data: ServingData) -> None:
         key="distance",
     )
     st.markdown(theme.step_header(3, "How unknown should they be?"), unsafe_allow_html=True)
+    ready = MIN_SEEDS <= len(seeds) <= MAX_SEEDS
+    # artists per tier at this distance, so a tier with none says so before it is picked: three
+    # searches per change of picks or distance, cached in the session (see ``available``)
+    counts = {t: available(data, list(seeds), distance, t) if ready else None for t in TIERS}
     tier = st.radio(
         "Popularity",
         list(TIERS),
         format_func=lambda t: TIER_LABELS[t][0],
-        captions=[TIER_LABELS[t][1] for t in TIERS],
+        captions=[theme.tier_caption(TIER_LABELS[t][1], counts[t], distance) for t in TIERS],
         label_visibility="collapsed",
         key="tier",
     )
 
     st.write("")
-    ready = MIN_SEEDS <= len(seeds) <= MAX_SEEDS
-    n = available(data, list(seeds), distance, tier) if ready else None
+    n = counts[tier]
     if st.button(theme.show_label(n), type="primary", disabled=not ready, key="go"):
         run(data, list(seeds), distance, tier, title="Your {n} artists")
         st.rerun()
