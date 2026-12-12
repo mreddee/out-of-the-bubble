@@ -280,14 +280,21 @@ p, li { line-height: 1.5; }
   /* phones: the listen block spans the card from the left to the right margin */
   .oob-listen { width: 100%; }
   .oob-cover { width: 60px; height: 60px; font-size: 1.25rem; }
-  /* four nodes (far) share about 320px: smaller names, so most fit their column */
-  .oob-trail[style*="--oob-nodes: 4"] .oob-node { padding-right: 0.35rem; }
-  .oob-trail[style*="--oob-nodes: 4"] .oob-node-name { font-size: 0.85rem; }
-  .oob-trail[style*="--oob-nodes: 4"] .oob-node-role { font-size: 0.78rem; }
-  .oob-trail[style*="--oob-nodes: 4"] .oob-caret { margin-left: 0.25em; }
-  /* ...and the caret may drop alone below a name that fills the column ("Whitemary"), rather
-     than splitting its last letter off */
-  .oob-trail[style*="--oob-nodes: 4"] .oob-nowrap { white-space: normal; }
+  /* four nodes (far) on phones: a vertical trail, one node per row and the names at full
+     width. In four ~77px columns the caret dropped alone below 20% of the names ("Whitemary")
+     and long words lost their last letter ("Hilmarsso / n"); every horizontal variant tried
+     moved the problem elsewhere. Each node draws the line down to the next dot's centre. */
+  .oob-trail[style*="--oob-nodes: 4"] { grid-template-columns: 1fr !important; row-gap: 0.85rem; }
+  .oob-trail[style*="--oob-nodes: 4"]::before { display: none; }
+  .oob-trail[style*="--oob-nodes: 4"] .oob-node {
+    display: grid; grid-template-columns: 18px 1fr; column-gap: 0.7rem; padding-right: 0; }
+  .oob-trail[style*="--oob-nodes: 4"] .oob-node-dot { grid-row: 1 / span 2; }
+  .oob-trail[style*="--oob-nodes: 4"] .oob-node-role { grid-column: 2; margin-top: 0;
+                                                        line-height: 1.2; }
+  .oob-trail[style*="--oob-nodes: 4"] .oob-node > :last-child { grid-column: 2; }
+  .oob-trail[style*="--oob-nodes: 4"] .oob-node:not(:last-child)::after {
+    content: ""; position: absolute; left: 8px; top: 9px; width: 2px;
+    height: calc(100% + 0.85rem); background: var(--oob-black); }
   /* feedback row on phones: 👍 👎 "Already knew it" on one line, "More like this" below */
   [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .oob-card)
     [data-testid="stHorizontalBlock"] { padding: 1rem !important; }  /* same left margin */

@@ -111,6 +111,10 @@ def test_the_trail_line_ends_on_the_suggestion() -> None:
     # the CSS stops the line at 100% / n - 9px from the right: n must be the number of nodes
     assert "--oob-nodes: 2;" in trail(["SOPHIE", "Life Sim"])
     assert "--oob-nodes: 4;" in trail(["A", "B", "C", "D"])
+    # phones: four nodes become a vertical trail (no caret alone in a ~77px column)
+    phone = CSS[CSS.index("@media (max-width: 640px)") :]
+    assert '.oob-trail[style*="--oob-nodes: 4"] { grid-template-columns: 1fr !important;' in phone
+    assert '.oob-trail[style*="--oob-nodes: 4"]::before { display: none; }' in phone
     assert "right: calc(100% / var(--oob-nodes, 1) - 9px)" in CSS
 
 
