@@ -119,7 +119,11 @@ def test_a_full_list_names_the_picks_that_gave_nothing() -> None:
     assert (
         "All from SOPHIE: no niche artist is one step from Charli xcx or Caroline Polachek." in note
     )
-    assert "To include them, try:" in note
+    assert "To include Charli xcx and Caroline Polachek, try:" in note
+    one = missing_note(["A", "B"], ["Radiohead"], "sideways", "niche", True)
+    assert one.endswith(
+        "No niche artist is two steps from Radiohead. To include Radiohead, try:</div>"
+    )
     two = missing_note(["A", "B"], ["C"], "sideways", "hidden_gems", False)
     assert "No hidden gem is two steps from C." in two and "try" not in two
     assert "Try another" not in shortfall_note(3, "near", "niche", [], offer=False)
@@ -132,7 +136,7 @@ def test_a_pick_whose_artists_went_to_another_pick_is_not_said_to_have_nothing()
         "The niche artists two steps from Metallica share even more fans with your other picks."
         in note
     )
-    assert "no niche artist" not in note.lower() and "To include it, try:" in note
+    assert "no niche artist" not in note.lower() and "To include Metallica, try:" in note
     both = missing_note(["SOPHIE"], ["A"], "near", "niche", False, ["B", "C"])
     assert (
         "All from SOPHIE: no niche artist is one step from A; the niche artists one step from "
@@ -188,3 +192,7 @@ def test_a_tier_with_no_artist_says_so_under_the_option() -> None:
     assert tier_caption("a small, devoted following", 0, "far") == "none at this distance"
     assert tier_caption("a small, devoted following", 3, "near") == "a small, devoted following"
     assert tier_caption("barely discovered yet", None, "near") == "barely discovered yet"
+
+
+def test_the_names_to_include_escape_html() -> None:
+    assert "To include &lt;b&gt;, try:" in missing_note(["A"], ["<b>"], "near", "niche", True)

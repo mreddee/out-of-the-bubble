@@ -612,7 +612,9 @@ def missing_note(
     else:
         text = text[0].upper() + text[1:]
     if offer:
-        text += f" To include {'it' if len(missing) + len(shared or []) == 1 else 'them'}, try:"
+        # names, not "it" / "them": "it" reads as an object for a band ("To include it") and is
+        # ambiguous after the sentence on shared fans
+        text += f" To include {_both(missing + (shared or []))}, try:"
     return f"<div class='oob-why'>{escape(text)}</div>"
 
 
