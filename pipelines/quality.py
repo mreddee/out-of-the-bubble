@@ -20,7 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(globals().get("__file__") or 
 
 MAX_CHANGE = 0.25  # +-25% against the last good snapshot
 # Absolute sanity ranges (min, max); None = no bound. From the 15 Nov 2026 snapshot:
-# MBID share 0.851, 87,373 users, 177,230 recommendable artists, 11.3 M neighbor rows.
+# MBID share 0.851, 87,373 users, 177,230 recommendable artists (183,164 since less_known
+# goes up to 2,999), 11.3 M neighbor rows.
 RANGES = {
     "share_with_artist_mbid": (0.80, 0.90),
     "matrix_users": (50_000, None),

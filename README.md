@@ -34,7 +34,7 @@ streaming service.
    their fans love: two steps) or `far` (a longer chain of fans: three steps). Distance is
    measured in shared audiences, not in sound or genre, and each distance shows only artists
    at its own number of steps.
-3. **How unknown** — `less known` (*known in their scene*, 200–999 listeners), `niche` (*a small,
+3. **How unknown** — `less known` (*known in their scene*, 200–2,999 listeners), `niche` (*a small,
    devoted following*, 50–199) or `hidden gems` (*barely discovered yet*, 20–49). The app
    describes tiers in words: our listener counts come from ListenBrainz users and would not
    match any streaming service.
@@ -98,7 +98,7 @@ cases are handled explicitly:
    activity signals. These Parquet files are the **source of truth**: everything else is rebuilt
    from them.
 3. **Explore (BigQuery)** — 4 small derived tables and 9 SQL queries decide the rules: popularity
-   tiers at **20 / 50 / 200 / 1,000 listeners**, and a **bot rule** (1,384 users, 28% of listens).
+   tiers at **20 / 50 / 200 / 3,000 listeners** (1,000 until December 2026: famous picks got almost nothing one step away), and a **bot rule** (1,384 users, 28% of listens).
 4. **Decisions → parameters** — thresholds become dbt `vars`, written in one place.
 5. **Databricks (medallion)** — landing (files in a Volume) → bronze (same data as Delta tables)
    → silver (clean data, bots flagged, same-project artist pairs) → gold (popularity tiers, the

@@ -15,7 +15,7 @@ vars:
   min_listeners: 20                 # below this, similarities are not reliable
   tier_niche_min: 50
   tier_less_known_min: 200
-  tier_mainstream_min: 1000
+  tier_mainstream_min: 3000         # was 1000 until 12/12/2026: popular picks got ~no near artists
   # Relationships that make two artists "the same project" (shared credits, not shared taste):
   # their co-listening is an artifact, so these pairs are removed from the neighbor tables.
   same_project_relations:

@@ -113,7 +113,13 @@ def latest_revision(repo: str) -> str | None:
 @st.cache_resource
 def _holder() -> dict:
     """One shared slot for the loaded data, so a new version replaces it instead of piling up."""
-    return {"revision": None, "data": None, "lock": threading.Lock()}
+    return {"revision": None, "data": None, "lock": threading.Lock(), "code": None}
+
+
+def _code_version() -> float:
+    """Latest change of the app's code: a deploy changes it."""
+    files = [__file__] + [sys.modules[m].__file__ for m in APP_MODULES if m in sys.modules]
+    return max(os.path.getmtime(f) for f in files if f)
 
 
 def _built_by_older_code(data: ServingData | None) -> bool:
@@ -136,6 +142,9 @@ def load_data() -> ServingData:
     holder = _holder()
     local = os.environ.get("OOB_DATA_DIR")
     repo = secret("HF_DATASET_REPO") or DEFAULT_REPO
+    if holder.get("code") != _code_version():  # after a deploy, ask the Hub now, not within 6 h
+        latest_revision.clear()
+        holder["code"] = _code_version()
     wanted = "local" if local else latest_revision(repo)
     with holder["lock"]:
         stale = (
