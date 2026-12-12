@@ -262,6 +262,10 @@ class ServingData:
         search_keys = []
         seen: set[tuple[str, int]] = set()  # (compact form, artist): one key per distinct form
         names = ((a, info.name, False) for a, info in artists.items())
+        # the Latin form shown next to a name in another script is searched as a name, not as
+        # an alias: "molchat" -> Молчат Дома, "sakamoto" -> 坂本龍一 before its collaborations
+        latin = ((a, info.latin_name, False) for a, info in artists.items() if info.latin_name)
+        names = itertools.chain(names, latin)
         aliases_file = folder / "artist_aliases.parquet"
         if aliases_file.exists():  # other names: "방탄소년단" for BTS, "Saint Vincent"...
             al = pq.read_table(aliases_file, columns=["artist_id", "alias"])
@@ -353,7 +357,9 @@ class ServingData:
         if len(best) < limit and not exact_name:
             found = 0
             for corrected in self._corrections(q):
-                scores = self._scores(corrected)
+                # a respelling is a guess: it never counts as an exact name, so "molchat" ->
+                # "mocha" cannot outrank a real whole-word match (Molchat Doma)
+                scores = self._scores(corrected, exact_bonus=WORD_BONUS)
                 for a, score in scores.items():
                     score -= TYPO_PENALTY
                     if score > best.get(a, -math.inf):
@@ -364,7 +370,7 @@ class ServingData:
         top = heapq.nlargest(limit, ((score, -a) for a, score in best.items()))
         return [self.artists[-neg_id] for _, neg_id in top]
 
-    def _scores(self, q: str) -> dict[int, float]:
+    def _scores(self, q: str, exact_bonus: float = EXACT_BONUS) -> dict[int, float]:
         """Best score of each artist whose name or alias matches the search form ``q``."""
         qc = q.replace(" ", "")
         whole, start = f" {q} ", f" {q}"
@@ -373,7 +379,7 @@ class ServingData:
             if qc not in k.compact:
                 continue
             if k.compact == qc:
-                bonus = EXACT_BONUS
+                bonus = exact_bonus
             elif q in k.words:
                 if whole in k.words or k.words.startswith(start):
                     bonus = WORD_BONUS

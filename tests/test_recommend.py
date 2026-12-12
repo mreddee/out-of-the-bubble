@@ -468,3 +468,50 @@ def test_names_in_another_script_get_their_latin_form_from_the_sort_name() -> No
         is None
     )
     assert latin_name("케빈", None) is None
+
+
+def test_a_respelling_never_outranks_a_real_whole_word_match() -> None:
+    # "molchat" is a whole word of Molchat Doma, and one respelling from "mocha" (an exact
+    # name): the guess must not win just because it is exact
+    data = _search_data([("Molchat Doma", 4629), ("Mocha", 82), ("Malcha", 20)])
+    assert data.search("molchat")[0].name == "Molchat Doma"
+
+
+def test_the_latin_form_of_a_name_is_searched_as_a_name(tmp_path) -> None:
+    pq.write_table(
+        pa.table(
+            {
+                "artist_id": pa.array([0, 1], pa.int32()),
+                "artist_mbid": ["m0", "m1"],
+                "name": ["坂本龍一", "Alva Noto + Ryuichi Sakamoto"],
+                "sort_name": ["Sakamoto, Ryuichi", "Alva Noto + Ryuichi Sakamoto"],
+                "disambiguation": [None, None],
+                "listeners": pa.array([4335, 900], pa.int32()),
+            }
+        ),
+        tmp_path / "artist_index.parquet",
+    )
+    pq.write_table(
+        pa.table(
+            {
+                "artist_id": pa.array([0, 1], pa.int32()),
+                "tier": ["less_known", "less_known"],
+                "top_genre": [None, None],
+                "country": ["JP", None],
+            }
+        ),
+        tmp_path / "artist_popularity.parquet",
+    )
+    pq.write_table(
+        pa.table(
+            {
+                "artist_id": pa.array([0], pa.int32()),
+                "neighbor_id": pa.array([1], pa.int32()),
+                "similarity": pa.array([0.5], pa.float32()),
+            }
+        ),
+        tmp_path / "artist_neighbors.parquet",
+    )
+    data = ServingData.from_folder(tmp_path, "test")
+    assert data.artists[0].latin_name == "Ryuichi Sakamoto"
+    assert [a.name for a in data.search("sakamoto")] == ["坂本龍一", "Alva Noto + Ryuichi Sakamoto"]
