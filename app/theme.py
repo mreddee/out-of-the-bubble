@@ -381,8 +381,9 @@ def logo() -> str:
 
 
 TAGLINE = (
-    "Discover the artists your algorithm rarely shows you, and why they fit your taste."
-    "<br>Pick a few you love, choose how far to go."
+    "From the artists you love to the ones you've never heard, one shared audience at a time."
+    # non-breaking spaces: on phones "they should be." wraps as one, never "should be." alone
+    "<br>Choose how far to go and how unknown they&nbsp;should&nbsp;be."
     "<br>No account needed."
 )
 

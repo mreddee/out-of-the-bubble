@@ -42,6 +42,7 @@ def test_logo_is_an_accessible_heading_with_the_ring_the_staff_and_the_note() ->
     html = bubble_title()
     assert "role='heading'" in html and "aria-label='Out of the bubble'" in html
     assert "class='oob-tagline'" in html
+    assert "one shared audience at a time.<br>Choose how far to go" in html
     assert ">Out of the bubble</text>" in html
     assert "fill='none' stroke='#111111'" in html  # the ring
     assert html.count("stroke='#E8361F'") == 5  # the five lines of the staff
