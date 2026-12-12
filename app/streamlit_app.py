@@ -24,6 +24,34 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # `app` importable on the Cloud
 
+# Our modules, dependencies first (data imports ArtistInfo from recommend).
+APP_MODULES = ("app.core.recommend", "app.core.bridges", "app.core.data", "app.theme", "app.db")
+
+
+def _reload_changed_modules(record_only: bool = False) -> None:
+    """After a code update Streamlit Cloud re-runs this script but keeps the modules it
+    imported before: the new script called ``theme.genre_label`` on the old ``theme``
+    (AttributeError, 12/12/2026). If any of our files changed since it was imported, reload
+    them all, in dependency order, so classes and functions match the files again."""
+    import importlib
+
+    loaded = [sys.modules[name] for name in APP_MODULES if name in sys.modules]
+
+    def changed(module) -> bool:
+        path = getattr(module, "__file__", None)
+        return bool(path) and os.path.getmtime(path) != getattr(module, "_oob_mtime", None)
+
+    # before the imports, a module already loaded comes from an earlier run: reload it if its
+    # file changed, or if it carries no mark (loaded by code older than this function)
+    if not record_only and any(changed(m) for m in loaded):
+        for module in loaded:
+            importlib.reload(module)
+    for module in loaded:
+        module._oob_mtime = os.path.getmtime(module.__file__)
+
+
+_reload_changed_modules()
+
 from app import theme  # noqa: E402
 from app.core.data import ServingData  # noqa: E402
 from app.core.recommend import (  # noqa: E402
@@ -37,6 +65,8 @@ from app.core.recommend import (  # noqa: E402
     stepping_stones,
 )
 from app.db import Feedback, new_session_id, save_feedback  # noqa: E402
+
+_reload_changed_modules(record_only=True)  # marks when each module was loaded
 
 DEFAULT_REPO = "Eddeee/out-of-the-bubble-data"
 # The model only measures shared audiences (NPMI of co-listening), not sound or genre: the
