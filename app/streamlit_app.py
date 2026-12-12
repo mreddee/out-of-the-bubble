@@ -140,7 +140,7 @@ def label(a: ArtistInfo) -> str:
 
 
 def meta_line(a: ArtistInfo) -> str:
-    parts = [a.top_genre.capitalize() if a.top_genre else None, a.country]
+    parts = [theme.genre_label(a.top_genre) if a.top_genre else None, a.country]
     if not any(parts):  # no genre nor country on MusicBrainz: describe the tier instead
         parts = [TIER_LABELS.get(a.tier, (None, None))[1]]
     # the card title keeps the MusicBrainz name; its Latin form leads the line below it
@@ -210,7 +210,8 @@ def screen_questions(data: ServingData) -> None:
         for a in data.search(query, limit=6):
             if a.artist_id in seeds:
                 continue
-            hint = " · ".join(p for p in (a.top_genre, a.country) if p)
+            genre = theme.genre_label(a.top_genre, capitalize=False) if a.top_genre else None
+            hint = " · ".join(p for p in (genre, a.country) if p)
             st.button(
                 f"＋ {label(a)}" + (f" — {hint}" if hint else ""),
                 key=f"add{a.artist_id}",

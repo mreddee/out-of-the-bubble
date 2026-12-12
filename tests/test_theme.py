@@ -144,3 +144,13 @@ def test_a_name_ending_with_a_full_stop_gets_no_second_one() -> None:
     assert "Nothing one step from Green Day or Fred again.. Only" not in note
     assert note.endswith("Fred again..</div>")
     assert "B.I.G.." not in missing_note(["A"], ["The Notorious B.I.G."], "near", "niche", False)
+
+
+def test_genre_acronyms_keep_their_capitals() -> None:
+    from app.theme import genre_label
+
+    assert genre_label("contemporary r&b") == "Contemporary R&B"
+    assert genre_label("edm") == "EDM" and genre_label("uk garage") == "UK garage"
+    assert genre_label("j-pop") == "J-pop" and genre_label("post-rock") == "Post-rock"
+    assert genre_label("trap edm", capitalize=False) == "trap EDM"
+    assert genre_label("music") == "Music"  # "us" is matched as a word, never inside one
