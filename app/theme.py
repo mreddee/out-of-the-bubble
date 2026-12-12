@@ -305,6 +305,13 @@ p, li { line-height: 1.5; }
 .oob-footer { color: var(--oob-muted); font-size: 0.8rem; margin-top: 2.4rem;
               padding-top: 0.7rem; border-top: 1px solid var(--oob-rule); }
 
+/* picked artists ("✕ 坂本龍一 (Ryūichi Sakamoto)"): wrap long names instead of cutting them,
+   above all the Latin form that follows a name in another script */
+[class*="st-key-rm"] button { height: auto; min-height: 2.5rem; padding-top: 0.35rem;
+                              padding-bottom: 0.35rem; }
+[class*="st-key-rm"] button p { white-space: normal !important; overflow: visible !important;
+                                text-overflow: clip !important; overflow-wrap: anywhere;
+                                line-height: 1.25; }
 /* "Try Sideways · Niche →": alternatives under a short or empty list */
 [data-testid="stHorizontalBlock"]:has([class*="st-key-try_"]) { margin-top: 0.5rem; }
 @media (max-width: 640px) {  /* one per row on phones: their labels are long */
