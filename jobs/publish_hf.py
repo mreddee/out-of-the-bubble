@@ -140,7 +140,7 @@ suggestion.
   names of the artist (names in other scripts, legal names, search hints), used for search.
 
 * `listeners`: distinct ListenBrainz users who played the artist in the window, **bots
-  excluded**. Tiers: `mainstream` ≥ 3,000; `less_known` 200–2,999; `niche` 50–199;
+  excluded**. Tiers: `mainstream` ≥ 2,000; `less_known` 200–1,999; `niche` 50–199;
   `hidden_gems` 20–49; `too_few_listeners` < 20.
 * Neighbors: normalized pointwise mutual information over users (each user's top 250 artists by
   plays, pairs with ≥ 3 co-listeners). Chosen over implicit ALS in an offline backtest; see the
@@ -209,8 +209,9 @@ def smoke_test(folder: Path) -> list[str]:
                 problems.append(
                     f"{group} {distance}: a suggestion is not {HOPS[distance]} hops away"
                 )
-            # since less_known goes up to 2,999 listeners (12/12/2026) these popular groups
-            # get a full near list too (1 artist before); a little slack for future dumps
+            # with reverse links (12/12/2026) these popular groups get a full near list even with
+            # less_known up to 1,999 listeners (1 artist before both changes); a little slack
+            # for future dumps
             if distance == "near" and len(got) < NEAR_MIN:
                 problems.append(f"{group} near: {len(got)} suggestions, fewer than {NEAR_MIN}")
             if distance != "near" and (len(got) != 8 or sources != set(seeds)):
