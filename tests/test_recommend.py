@@ -94,6 +94,13 @@ def test_artists_related_to_a_seed_are_never_suggested() -> None:
     assert 3 not in ids(got) and set(ids(at(got, 2))) == {4, 5}
 
 
+def test_a_member_of_a_seed_is_never_a_step() -> None:
+    # 1 is the seed's band member (Pixies > Black Francis): no trail passes through it, so
+    # 3 and 4 (only reachable through 1) go, and 5 (through 2) stays
+    got = recommend([0], "sideways", "niche", neighbors_of, ARTISTS, related={0: {1}, 1: {0}})
+    assert set(ids(at(got, 2))) == {5} and all(1 not in s.path for s in got)
+
+
 def test_namesakes_of_a_seed_are_neither_steps_nor_suggestions() -> None:
     # 1 is another artist called like the seed ("Aphex Twin" twice in MusicBrainz): sideways
     # must not explain 3 and 4 as "A0 > A0 > ...", and 12 (also a namesake) is never suggested

@@ -80,12 +80,16 @@ def _top(neighbors: Mapping[int, float], n: int) -> list[tuple[int, float]]:
 
 
 class _Blocked:
-    """The seeds and their namesakes: MusicBrainz has several artists with the same name
-    (a second "Aphex Twin", a 60s "Nirvana"), and listens credited to the wrong one make them
-    neighbors. A path through a namesake ("Aphex Twin > Aphex Twin") explains nothing."""
+    """The seeds, their namesakes and (``also``) their same-project artists: MusicBrainz has
+    several artists with the same name (a second "Aphex Twin", a 60s "Nirvana"), and listens
+    credited to the wrong one make them neighbors. A path through a namesake ("Aphex Twin >
+    Aphex Twin") or a band member ("Pixies > Black Francis > ...") explains nothing, and the
+    member would come back as a stepping stone although it is never suggested."""
 
-    def __init__(self, seeds: Collection[int], artists: Mapping[int, ArtistInfo]) -> None:
-        self.ids = set(seeds)
+    def __init__(
+        self, seeds: Collection[int], artists: Mapping[int, ArtistInfo], also: Collection[int] = ()
+    ) -> None:
+        self.ids = set(seeds) | set(also)
         self.names = {artists[s].name.casefold() for s in seeds if s in artists}
         self.artists = artists
 
@@ -160,16 +164,17 @@ def recommend(
         raise ValueError(f"distance must be one of {tuple(HOPS)}")
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {TIERS}")
-    excluded = set(exclude) | set(seeds)
-    for seed in seeds:
-        excluded |= set((related or {}).get(seed, ()))
+    same_project = {r for seed in seeds for r in (related or {}).get(seed, ())}
+    excluded = set(exclude) | set(seeds) | same_project
 
     levels = (HOPS[distance],)  # exactly this many hops: never topped up from further away
     cache: dict[int, tuple[dict[int, float], dict[int, tuple]]] = {}
 
     def level(hops: int) -> tuple[dict[int, float], dict[int, tuple]]:
         if hops not in cache:
-            cache[hops] = _candidates(seeds, hops, tier, neighbors_of, artists, excluded)
+            cache[hops] = _candidates(
+                seeds, hops, tier, neighbors_of, artists, excluded, same_project
+            )
         return cache[hops]
 
     # Every seed gets its share of the k slots (8 over 3 seeds: 3 + 3 + 2): without it the seed
@@ -237,10 +242,11 @@ def _candidates(
     neighbors_of: NeighborsOf,
     artists: Mapping[int, ArtistInfo],
     excluded: set[int],
+    same_project: Collection[int] = (),
 ) -> tuple[dict[int, float], dict[int, tuple[tuple[int, ...], tuple[float, ...]]]]:
     """Scores and strongest path of the tier's artists exactly ``hops`` away (steps 1-4)."""
     too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
-    blocked = _Blocked(seeds, artists)
+    blocked = _Blocked(seeds, artists, same_project)
     scores: dict[int, float] = {}
     best_path: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
     for seed in seeds:
