@@ -537,12 +537,22 @@ def shortfall_note(
     offer: bool = True,
     shared: list[str] | None = None,
     source: str | None = None,
+    isolated: bool = False,
 ) -> str:
     """Why a list has fewer than 8 artists (or none): a distance never borrows artists from
     another, so popular picks can leave ``near`` short. ``missing`` = picks with no artist at
     this distance and tier; ``shared`` = picks whose artists all went to another pick;
     ``offer`` = "Try ..." buttons follow; ``source`` = the one artist of "More like this",
-    named instead of "your picks"."""
+    named instead of "your picks"; ``isolated`` = no answer at all gives an artist, so the
+    reason is too few shared fans, not the distance or tier."""
+    if isolated and n == 0:
+        who, verb = (source, "shares") if source else ("Your picks", "share")
+        nxt = "try More like this on another artist" if source else "try other artists"
+        text = (
+            f"{who} {verb} too few fans with other artists in our listening data: "
+            f"nothing at any distance or tier yet. To explore, {nxt}."
+        )
+        return f"<div class='oob-why'>{escape(text)}</div>"
     one, many = TIER_NOUNS[tier]
     steps = STEPS_AWAY[distance]
     why = (
@@ -609,11 +619,11 @@ def show_label(n: int | None, more: bool = False) -> str:
     return f"Show {n} more {noun}" if more else f"Show me {n} {noun}"
 
 
-def results_title(template: str, n: int) -> str:
+def results_title(template: str, n: int, isolated: bool = False) -> str:
     """ "Your {n} artists" -> "Your 5 artists" / "Your 1 artist"; no artists at all gets its
-    own title."""
+    own title (``isolated``: none at any distance or tier)."""
     if n == 0:
-        return "No artists at this distance"
+        return "No artists to suggest yet" if isolated else "No artists at this distance"
     title = template.replace("{n}", str(n))
     return title.replace("1 artists", "1 artist") if n == 1 else title
 

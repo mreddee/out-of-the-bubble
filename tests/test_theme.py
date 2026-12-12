@@ -161,3 +161,11 @@ def test_initials_skip_leading_punctuation() -> None:
     assert initials("...And You Will Know Us by the Trail of Dead") == "AY"
     assert initials("(((O)))") == "O" and initials("!!!") == "!"
     assert initials("$uicideboy$") == "$" and initials("Lucio Dalla") == "LD"
+
+
+def test_picks_with_no_artist_anywhere_get_their_own_reason():
+    note = shortfall_note(0, "near", "niche", [], offer=False, isolated=True)
+    assert "Your picks share too few fans" in note and "better-known" not in note
+    one = shortfall_note(0, "far", "niche", [], offer=False, source="Kingsley", isolated=True)
+    assert "Kingsley shares too few fans" in one and "another artist" in one
+    assert results_title("Your {n} artists", 0, isolated=True) == "No artists to suggest yet"

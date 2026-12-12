@@ -415,6 +415,25 @@ def prepare_next(data: ServingData) -> None:
     if r["exhausted"]:
         known = set(st.session_state.seeds) | set(r["seeds"])
         r["alternatives"] = full_alternatives(data, r["seeds"], r["distance"], r["tier"], known)
+        # nothing here and no button: maybe nothing anywhere (picks with too few shared fans)
+        r["isolated"] = (
+            not r["items"]
+            and not r["alternatives"]
+            and not any(
+                recommend(
+                    r["seeds"],
+                    d,
+                    t,
+                    data.neighbors_of,
+                    data.artists,
+                    exclude=known,
+                    k=1,
+                    related=data.related,
+                )
+                for d in DISTANCES
+                for t in TIERS
+            )
+        )
 
 
 def show_more(data: ServingData) -> None:
@@ -516,9 +535,9 @@ def screen_results(data: ServingData) -> None:
         st.rerun()
     d_label = DISTANCES[r["distance"]][0]
     t_label = TIER_LABELS[r["tier"]][0]
+    title = theme.results_title(r["title"], len(r["items"]), r.get("isolated", False))
     st.markdown(
-        f"<div class='oob-results-title'>"
-        f"{escape(theme.results_title(r['title'], len(r['items'])))}</div>"
+        f"<div class='oob-results-title'>{escape(title)}</div>"
         f"{theme.chips([shown_name(data.artists[a]) for a in r['seeds']])}"
         f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
@@ -534,6 +553,7 @@ def screen_results(data: ServingData) -> None:
                 bool(r["alternatives"]),
                 [shown_name(data.artists[sd]) for sd in r.get("shared", [])],
                 shown_name(data.artists[r["seeds"][0]]) if len(r["seeds"]) == 1 else None,
+                r.get("isolated", False),
             ),
             unsafe_allow_html=True,
         )
