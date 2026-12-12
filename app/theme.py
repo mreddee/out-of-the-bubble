@@ -487,6 +487,11 @@ TIER_NOUNS = {  # singular, plural
 }
 
 
+def _sentence(text: str) -> str:
+    """End with a full stop, unless the last name already does ("Fred again..", "B.I.G.")."""
+    return text if text.endswith(".") else text + "."
+
+
 def _either(names: list[str]) -> str:
     """ "A", "A or B", "A, B or C"."""
     return " or ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
@@ -511,11 +516,13 @@ def shortfall_note(
     missing: list[str],
     offer: bool = True,
     shared: list[str] | None = None,
+    source: str | None = None,
 ) -> str:
     """Why a list has fewer than 8 artists (or none): a distance never borrows artists from
     another, so popular picks can leave ``near`` short. ``missing`` = picks with no artist at
     this distance and tier; ``shared`` = picks whose artists all went to another pick;
-    ``offer`` = "Try ..." buttons follow."""
+    ``offer`` = "Try ..." buttons follow; ``source`` = the one artist of "More like this",
+    named instead of "your picks"."""
     one, many = TIER_NOUNS[tier]
     steps = STEPS_AWAY[distance]
     why = (
@@ -523,17 +530,18 @@ def shortfall_note(
         if distance == "near"
         else "few chains of shared fans reach this tier"
     )
+    picks = source or "your picks"
     if n == 0:
-        text = f"No {one} is {steps} from your picks: {why}."
+        text = f"No {one} is {steps} from {picks}: {why}."
     elif n == 1:
-        text = f"Only one {one} is {steps} from your picks: {why}."
+        text = f"Only one {one} is {steps} from {picks}: {why}."
     else:
-        text = f"Only {n} {many} are {steps} from your picks: {why}."
-    if missing and n:
-        text += f" Nothing {steps} from {_either(missing)}."
+        text = f"Only {n} {many} are {steps} from {picks}: {why}."
+    if missing and n and not source:
+        text += " " + _sentence(f"Nothing {steps} from {_either(missing)}")
     if shared and n:
         clause = _shared_clause(many, steps, shared, "your other picks")
-        text += f" {clause[0].upper()}{clause[1:]}."
+        text += " " + _sentence(clause[0].upper() + clause[1:])
     if offer:
         text += " Try another distance or tier:"
     return f"<div class='oob-why'>{escape(text)}</div>"
@@ -560,7 +568,7 @@ def missing_note(
         parts.append(f"no {one} is {steps} from {_either(missing)}")
     if shared:
         parts.append(_shared_clause(many, steps, shared, others))
-    text = "; ".join(parts) + "."
+    text = _sentence("; ".join(parts))
     if len(contributors) == 1:
         text = f"All from {contributors[0]}: {text}"
     else:

@@ -131,3 +131,16 @@ def test_a_pick_whose_artists_went_to_another_pick_is_not_said_to_have_nothing()
     short = shortfall_note(3, "near", "hidden_gems", [], offer=False, shared=["X"])
     assert "Nothing" not in short
     assert "The hidden gems one step from X share even more fans with your other picks." in short
+
+
+def test_more_like_this_names_its_artist_instead_of_your_picks() -> None:
+    note = shortfall_note(3, "near", "niche", [], offer=False, source="Knowtoryus")
+    assert "Only 3 niche artists are one step from Knowtoryus:" in note
+    assert "your picks" not in note
+
+
+def test_a_name_ending_with_a_full_stop_gets_no_second_one() -> None:
+    note = shortfall_note(1, "near", "niche", ["Green Day", "Fred again.."], offer=False)
+    assert "Nothing one step from Green Day or Fred again.. Only" not in note
+    assert note.endswith("Fred again..</div>")
+    assert "B.I.G.." not in missing_note(["A"], ["The Notorious B.I.G."], "near", "niche", False)

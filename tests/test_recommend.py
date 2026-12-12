@@ -448,11 +448,21 @@ def test_every_seed_gets_its_share_of_the_suggestions() -> None:
 
 
 def test_alternatives_go_one_distance_further_or_one_tier_better_known() -> None:
-    assert alternatives("near", "niche") == [("sideways", "niche"), ("near", "less_known")]
+    assert alternatives("near", "niche") == [
+        ("sideways", "niche"),
+        ("near", "less_known"),
+        ("far", "niche"),  # More like Rihanna: nothing at the first two, 8 here
+        ("sideways", "less_known"),
+    ]
     assert alternatives("sideways", "less_known") == [("far", "less_known")]
-    # nothing is further than far: one distance closer instead, never a dead end
-    assert alternatives("far", "hidden_gems") == [("sideways", "hidden_gems"), ("far", "niche")]
-    assert alternatives("far", "less_known") == [("sideways", "less_known")]
+    # nothing is further than far: closer instead, never a dead end
+    assert alternatives("far", "hidden_gems") == [
+        ("sideways", "hidden_gems"),
+        ("far", "niche"),
+        ("near", "hidden_gems"),
+        ("sideways", "niche"),
+    ]
+    assert alternatives("far", "less_known") == [("sideways", "less_known"), ("near", "less_known")]
 
 
 def test_names_in_another_script_get_their_latin_form_from_the_sort_name() -> None:

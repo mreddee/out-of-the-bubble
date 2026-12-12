@@ -381,17 +381,25 @@ def variants(path_lengths: Iterable[int], offset: int = 0) -> list[int]:
 
 
 def alternatives(distance: str, tier: str) -> list[tuple[str, str]]:
-    """What to offer when a list is short or empty: the same tier one distance further, and
-    the same distance one tier better known (popular seeds have more of those close by).
-    ``far`` has nothing further, so it offers ``sideways``: a closed circle of fans (artists
-    whose strong links all stay within two steps) has nothing three steps away, and without it
-    ``far`` / ``less_known`` would be a dead end.
-    Each is offered only if it has a full list, which the app checks with ``recommend``."""
+    """What to offer when a list is short or empty, most similar to the request first: the
+    same tier one distance further, the same distance one tier better known (popular seeds
+    have more of those close by), then the same tier two distances further and one distance
+    further one tier better known. "More like Rihanna" in Near · Hidden gems has nothing at
+    the first two, but 8 at Far · Hidden gems.
+
+    ``far`` has nothing further, so it looks closer instead: a closed circle of fans (artists
+    whose strong links all stay within two steps) has nothing three steps away.
+    The app shows the first two that have a full list, which it checks with ``recommend``."""
     names, i = list(HOPS), TIERS.index(tier)
     d = names.index(distance)
-    out = [(names[d + 1] if d + 1 < len(names) else names[d - 1], tier)]
+    step = 1 if d + 1 < len(names) else -1  # further, or closer from far
+    out = [(names[d + step], tier)]
     if i > 0:
         out.append((distance, TIERS[i - 1]))
+    if 0 <= d + 2 * step < len(names):
+        out.append((names[d + 2 * step], tier))
+    if i > 0:
+        out.append((names[d + step], TIERS[i - 1]))
     return out
 
 

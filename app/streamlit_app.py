@@ -351,6 +351,8 @@ def full_alternatives(
         )
         if (include and {s.seed for s in got} & set(include)) or (not include and len(got) == 8):
             out.append((d, t))
+            if len(out) == 2:  # two buttons at most, the closest to the request
+                break
     return out
 
 
@@ -500,6 +502,7 @@ def screen_results(data: ServingData) -> None:
                 names,
                 bool(r["alternatives"]),
                 [shown_name(data.artists[sd]) for sd in r.get("shared", [])],
+                shown_name(data.artists[r["seeds"][0]]) if len(r["seeds"]) == 1 else None,
             ),
             unsafe_allow_html=True,
         )
@@ -555,8 +558,11 @@ def screen_results(data: ServingData) -> None:
             st.rerun()
     elif not r.get("short"):  # a short list already says so above the cards
         st.markdown(
-            "<div class='oob-why'>That's every artist we can link to your picks for these "
-            "answers."
+            "<div class='oob-why'>That's every artist we can link to "
+            + escape(
+                shown_name(data.artists[r["seeds"][0]]) if len(r["seeds"]) == 1 else "your picks"
+            )
+            + " for these answers."
             + (" Try another distance or tier for more:" if r["alternatives"] else "")
             + "</div>",
             unsafe_allow_html=True,
