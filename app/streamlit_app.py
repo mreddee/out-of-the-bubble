@@ -592,6 +592,25 @@ def screen_results(data: ServingData) -> None:
         f"<div class='oob-muted'>{d_label} · {t_label}</div>",
         unsafe_allow_html=True,
     )
+    # what each distance means comes first, then what is missing and the Try buttons
+    stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
+    if r["distance"] == "near" and r["items"]:
+        st.markdown(
+            "<div class='oob-why'>Each artist shares fans directly with one of yours: "
+            "no step in between.</div>",
+            unsafe_allow_html=True,
+        )
+    elif r["items"]:
+        where = "one step closer to your artists, so they show up under Near"
+        if r["distance"] == "far":
+            where = "closer to your artists, so they show up under Near or Sideways"
+        st.markdown(
+            f"<div class='oob-why'>The shared audiences on each trail are {where} rather than "
+            "here"
+            + ("; the ones in your tier are listed at the end." if stones else ".")
+            + "</div>",
+            unsafe_allow_html=True,
+        )
     if r.get("short"):  # fewer than 8 artists at this distance and tier, maybe none
         names = [shown_name(data.artists[sd]) for sd in r["missing"]]
         st.markdown(
@@ -622,24 +641,6 @@ def screen_results(data: ServingData) -> None:
             unsafe_allow_html=True,
         )
         try_buttons(data, "top", r["missing_alternatives"])
-    stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
-    if r["distance"] == "near" and r["items"]:
-        st.markdown(
-            "<div class='oob-why'>Each artist shares fans directly with one of yours: "
-            "no step in between.</div>",
-            unsafe_allow_html=True,
-        )
-    elif r["items"]:
-        where = "one step closer to your artists, so they show up under Near"
-        if r["distance"] == "far":
-            where = "closer to your artists, so they show up under Near or Sideways"
-        st.markdown(
-            f"<div class='oob-why'>The shared audiences on each trail are {where} rather than "
-            "here"
-            + ("; the ones in your tier are listed at the end." if stones else ".")
-            + "</div>",
-            unsafe_allow_html=True,
-        )
     st.write("")
 
     for position, s in enumerate(r["items"], 1):
