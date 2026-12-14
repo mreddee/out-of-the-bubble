@@ -220,3 +220,10 @@ def test_the_note_above_the_cards_says_how_and_what_tier_on_two_lines():
         "<br>To dig deeper, try Niche or Hidden gems.</div>"
     )
     assert "two artists in between.<br>A tiny audience" in distance_note("far", "hidden_gems")
+
+
+def test_on_phones_the_show_buttons_stay_taller_than_the_others():
+    phone = CSS[CSS.rindex("@media (max-width: 640px)") :]
+    generic = phone.index(".stButton button, .stLinkButton a { min-height: 2.5rem;")
+    show = phone.index(".st-key-go button, .st-key-nextbatch button { min-height: 3.25rem;")
+    assert show > generic  # same specificity: the later rule wins

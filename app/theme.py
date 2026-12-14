@@ -341,6 +341,9 @@ p, li { line-height: 1.5; }
   }
   .stButton button, .stLinkButton a { min-height: 2.5rem; padding: 0.35rem 0.6rem; }
   .stButton button p, .stLinkButton a p { font-size: 0.9rem; }
+  /* the two "Show" buttons stay taller than the rest: they are the next step */
+  .st-key-go button, .st-key-nextbatch button { min-height: 3.25rem; padding: 0.75rem 1rem; }
+  .st-key-go button p, .st-key-nextbatch button p { font-size: 1rem; }
 }
 </style>
 """
