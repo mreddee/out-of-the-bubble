@@ -34,7 +34,7 @@ streaming service.
    their fans love: two steps) or `far` (a longer chain of fans: three steps). Distance is
    measured in shared audiences, not in sound or genre, and each distance shows only artists
    at its own number of steps.
-3. **How unknown** — `less known` (*below the big names*, 200–1,999 listeners), `niche` (*a small,
+3. **How unknown** — `less obvious` (*not the usual suspects*, 200–1,999 listeners; `less_known` in the data: many of these artists are famous outside ListenBrainz, so the app never calls them "less known"), `niche` (*a small,
    devoted following*, 50–199) or `hidden gems` (*barely discovered yet*, 20–49). The app
    describes tiers in words: our listener counts come from ListenBrainz users and would not
    match any streaming service.
@@ -204,14 +204,14 @@ and uses **multi-hop bridges** to reach lesser-known artists.
 listening up to that date, take 5,000 users' top-5 artists as seeds and check whether the 8
 suggestions include an artist the user really discovered in the following 3 months:
 
-| hit rate@8 | less known | niche | hidden gems |
+| hit rate@8 | less obvious | niche | hidden gems |
 |---|---:|---:|---:|
 | most popular (baseline) | 0.012 | 0.001 | 0.000 |
 | implicit ALS (rank 128, α = 1) | 0.302 | 0.170 | 0.083 |
 | **NPMI co-listening (used)** | **0.339** | **0.187** | **0.086** |
 
-With today's tiers (`less known` up to 1,999 listeners) NPMI scores 0.368 / 0.181 / 0.083 and the
-most-popular baseline 0.019 / 0.001 / 0.000. One user in three gets a real future discovery among 8 `less known` suggestions. NPMI also builds
+With today's tiers (`less obvious` up to 1,999 listeners) NPMI scores 0.368 / 0.181 / 0.083 and the
+most-popular baseline 0.019 / 0.001 / 0.000. One user in three gets a real future discovery among 8 `less obvious` suggestions. NPMI also builds
 in ~1 minute instead of ~20 and is directly explainable ("listeners of X also play Y") — exactly
 what a bridge needs. ALS stays in the pipeline as the source of embeddings for diversification.
 Details: [`exploration/01_phase1_eda.ipynb`](exploration/01_phase1_eda.ipynb),

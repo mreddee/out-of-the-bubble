@@ -510,7 +510,7 @@ def artist_card(
 
 STEPS_AWAY = {"near": "one step", "sideways": "two steps", "far": "three steps"}
 TIER_NOUNS = {  # singular, plural
-    "less_known": ("less known artist", "less known artists"),
+    "less_known": ("less obvious artist", "less obvious artists"),
     "niche": ("niche artist", "niche artists"),
     "hidden_gems": ("hidden gem", "hidden gems"),
 }
