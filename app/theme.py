@@ -136,8 +136,8 @@ p, li { line-height: 1.5; }
                             border-color: var(--oob-hairline); }
 .stButton button:disabled p { color: var(--oob-muted); }
 .st-key-go { width: 100% !important; }
-.st-key-go button { width: 100%; padding: 0.9rem 1rem; }
-.st-key-go button p { font-size: 1.05rem; }
+.st-key-go button, .st-key-nextbatch button { width: 100%; padding: 0.9rem 1rem; }
+.st-key-go button p, .st-key-nextbatch button p { font-size: 1.05rem; }
 
 /* search results: rows separated by hairlines */
 [class*="st-key-add"] { width: 100% !important; }
