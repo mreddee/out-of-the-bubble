@@ -63,7 +63,6 @@ from app.core.recommend import (  # noqa: E402
     near_reason,
     recommend,
     refill,
-    stepping_stones,
 )
 from app.db import Feedback, new_session_id, save_feedback  # noqa: E402
 
@@ -496,15 +495,13 @@ def show_more(data: ServingData) -> None:
 
 def next_batch(data: ServingData) -> list[Suggestion]:
     """The next 8 artists (or fewer) for the same answers, never one already shown in this
-    session (nor a stepping stone listed below the results)."""
+    session."""
     r = st.session_state.results
-    stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     exclude = (
         set(st.session_state.shown)
         | {s.artist_id for s in r["items"]}
         | set(st.session_state.seeds)
         | set(r["seeds"])
-        | set(stones)
     )
     return recommend(
         r["seeds"],
@@ -593,7 +590,6 @@ def screen_results(data: ServingData) -> None:
         unsafe_allow_html=True,
     )
     # what each distance means comes first, then what is missing and the Try buttons
-    stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
     if r["items"]:
         st.markdown(theme.distance_note(r["distance"], r["tier"]), unsafe_allow_html=True)
     if r.get("short"):  # fewer than 8 artists at this distance and tier, maybe none
@@ -650,7 +646,7 @@ def screen_results(data: ServingData) -> None:
         )
         try_buttons(data, "end", r["alternatives"])
 
-    # a full list, but not from every pick: said after the cards, before the stepping stones
+    # a full list, but not from every pick: said after the cards
     if not r.get("short") and (r.get("missing") or r.get("shared")):
         st.markdown(
             theme.missing_note(
@@ -664,24 +660,6 @@ def screen_results(data: ServingData) -> None:
             unsafe_allow_html=True,
         )
         try_buttons(data, "missing", r["missing_alternatives"])
-
-    if stones:
-        steps = "a step or two" if r["distance"] == "far" else "one step"
-        st.markdown(
-            theme.step_header(None, "Stepping stones in your tier")
-            + "<div class='oob-why'>They connect your artists to the suggestions above and are "
-            f"{escape(TIER_LABELS[r['tier']][0].lower())} too, just {steps} closer to what "
-            "you already know.</div>",
-            unsafe_allow_html=True,
-        )
-        st.write("")  # the same gap as between the note and the first card above
-        for a_id in stones:
-            a = data.artists[a_id]
-            with st.container(border=True):
-                st.markdown(
-                    theme.artist_card(None, a.name, meta_line(a), listen_links(a)),
-                    unsafe_allow_html=True,
-                )
 
     st.markdown(
         "<div class='oob-footer'>Listening data: ListenBrainz (CC0). Artist data: MusicBrainz "

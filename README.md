@@ -93,8 +93,7 @@ cases are handled explicitly:
   Maiden). The app never says "nothing" when there is something.
 - **Stepping stones.** In `sideways` and `far` the artists in the middle of a trail are excluded
   on purpose: they are closer to your picks, so they belong to `near` (or `sideways`, for the
-  second step of a `far` trail). The ones in your tier are still listed at the end of the page,
-  as stepping stones, and the note above the results mentions them only when there are some.
+  second step of a `far` trail), where the app shows them anyway.
 - **Namesakes.** MusicBrainz has several artists with the same name (a second "Aphex Twin");
   listens credited to the wrong one make them neighbours, so a namesake of your artists is
   never a step nor a suggestion.
