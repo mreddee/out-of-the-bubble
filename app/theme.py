@@ -509,6 +509,26 @@ def artist_card(
     )
 
 
+DISTANCE_NOTES = {  # the line above the cards: how each suggestion was reached
+    "near": "Straight from your artists' fans.",
+    "sideways": "Each one comes through an artist your fans love.",
+    "far": "Each one comes through two artists in between.",
+}
+TIER_NOTES = {  # and, on the line below, what the tier means
+    "less_known": "Less obvious: artists with a real following, just not the usual names.",
+    "niche": "Niche: artists with a small, loyal crowd.",
+    "hidden_gems": "Hidden gems: artists almost nobody has found yet.",
+}
+
+
+def distance_note(distance: str, tier: str) -> str:
+    """Two short lines above the cards: how the artists were reached, and what the tier is."""
+    return (
+        f"<div class='oob-why'>{escape(DISTANCE_NOTES[distance])}"
+        f"<br>{escape(TIER_NOTES[tier])}</div>"
+    )
+
+
 STEPS_AWAY = {"near": "one step", "sideways": "two steps", "far": "three steps"}
 TIER_NOUNS = {  # singular, plural
     "less_known": ("less obvious artist", "less obvious artists"),

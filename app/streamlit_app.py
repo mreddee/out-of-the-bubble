@@ -594,23 +594,8 @@ def screen_results(data: ServingData) -> None:
     )
     # what each distance means comes first, then what is missing and the Try buttons
     stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
-    if r["distance"] == "near" and r["items"]:
-        st.markdown(
-            "<div class='oob-why'>Each artist shares fans directly with one of yours: "
-            "no step in between.</div>",
-            unsafe_allow_html=True,
-        )
-    elif r["items"]:
-        where = "one step closer to your artists, so they show up under Near"
-        if r["distance"] == "far":
-            where = "closer to your artists, so they show up under Near or Sideways"
-        st.markdown(
-            f"<div class='oob-why'>The shared audiences on each trail are {where} rather than "
-            "here"
-            + ("; the ones in your tier are listed at the end." if stones else ".")
-            + "</div>",
-            unsafe_allow_html=True,
-        )
+    if r["items"]:
+        st.markdown(theme.distance_note(r["distance"], r["tier"]), unsafe_allow_html=True)
     if r.get("short"):  # fewer than 8 artists at this distance and tier, maybe none
         names = [shown_name(data.artists[sd]) for sd in r["missing"]]
         st.markdown(

@@ -6,6 +6,7 @@ from app.theme import (
     bubble_title,
     chips,
     cover,
+    distance_note,
     initials,
     missing_note,
     results_title,
@@ -206,3 +207,15 @@ def test_on_phones_the_other_listen_links_line_up_on_the_left():
     phone = CSS[CSS.index("@media (max-width: 640px)") :]
     assert ".oob-listen { width: 100%; text-align: left; }" in phone
     assert "text-align: right" in CSS[: CSS.index("@media (max-width: 640px)")]
+
+
+def test_the_note_above_the_cards_says_how_and_what_tier_on_two_lines():
+    note = distance_note("sideways", "niche")
+    assert note == (
+        "<div class='oob-why'>Each one comes through an artist your fans love."
+        "<br>Niche: artists with a small, loyal crowd.</div>"
+    )
+    assert "Straight from your artists&#x27; fans.<br>Less obvious:" in distance_note(
+        "near", "less_known"
+    )
+    assert "two artists in between.<br>Hidden gems:" in distance_note("far", "hidden_gems")
