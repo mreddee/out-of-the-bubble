@@ -515,9 +515,9 @@ DISTANCE_NOTES = {  # the line above the cards: how each suggestion was reached
     "far": "Each one comes through two artists in between.",
 }
 TIER_NOTES = {  # and, on the line below, what the tier means
-    "less_known": "Less obvious: a solid audience, outside the top names.",
-    "niche": "Niche: a small audience, mostly within their scene.",
-    "hidden_gems": "Hidden gems: a tiny audience, still waiting to be found.",
+    "less_known": "A solid audience, outside the top names.",
+    "niche": "A small audience, mostly within their scene.",
+    "hidden_gems": "A tiny audience, still waiting to be found.",
 }
 
 
