@@ -200,3 +200,9 @@ def test_a_tier_with_no_artist_says_so_under_the_option() -> None:
 
 def test_the_names_to_include_escape_html() -> None:
     assert "To include &lt;b&gt;, try:" in missing_note(["A"], ["<b>"], "near", "niche", True)
+
+
+def test_on_phones_the_other_listen_links_line_up_on_the_left():
+    phone = CSS[CSS.index("@media (max-width: 640px)") :]
+    assert ".oob-listen { width: 100%; text-align: left; }" in phone
+    assert "text-align: right" in CSS[: CSS.index("@media (max-width: 640px)")]

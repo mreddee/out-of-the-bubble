@@ -277,8 +277,9 @@ p, li { line-height: 1.5; }
 [class*="st-key-more"] button:hover p { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) {
   .oob-card-top, .oob-why-band { padding-left: 1rem; padding-right: 1rem; }
-  /* phones: the listen block spans the card from the left to the right margin */
-  .oob-listen { width: 100%; }
+  /* phones: the listen block spans the card from the left to the right margin, and
+     "or YouTube · Bandcamp · MusicBrainz" lines up on the left with the name above */
+  .oob-listen { width: 100%; text-align: left; }
   .oob-cover { width: 60px; height: 60px; font-size: 1.25rem; }
   /* four nodes (far) on phones: a vertical trail, one node per row and the names at full
      width. In four ~77px columns the caret dropped alone below 20% of the names ("Whitemary")
