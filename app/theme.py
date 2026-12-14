@@ -514,9 +514,9 @@ DISTANCE_NOTES = {  # the line above the cards: how each suggestion was reached
     "sideways": "Each one comes through an artist your fans love.",
     "far": "Each one comes through two artists in between.",
 }
-TIER_NOTES = {  # and, on the line below, what the tier means
+TIER_NOTES = {  # and, on the line below, what the tier means ("\n" starts another line)
     "less_known": (
-        "A real audience, just not the usual picks. To dig deeper, try Niche or Hidden gems."
+        "A real audience, just not the usual picks.\nTo dig deeper, try Niche or Hidden gems."
     ),
     "niche": "A small audience, mostly within their scene.",
     "hidden_gems": "A tiny audience, still waiting to be found.",
@@ -525,10 +525,8 @@ TIER_NOTES = {  # and, on the line below, what the tier means
 
 def distance_note(distance: str, tier: str) -> str:
     """Two short lines above the cards: how the artists were reached, and what the tier is."""
-    return (
-        f"<div class='oob-why'>{escape(DISTANCE_NOTES[distance])}"
-        f"<br>{escape(TIER_NOTES[tier])}</div>"
-    )
+    lines = [DISTANCE_NOTES[distance], *TIER_NOTES[tier].split("\n")]
+    return "<div class='oob-why'>" + "<br>".join(escape(line) for line in lines) + "</div>"
 
 
 STEPS_AWAY = {"near": "one step", "sideways": "two steps", "far": "three steps"}
