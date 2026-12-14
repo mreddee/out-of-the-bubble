@@ -34,8 +34,8 @@ streaming service.
    their fans love: two steps) or `far` (a longer chain of fans: three steps). Distance is
    measured in shared audiences, not in sound or genre, and each distance shows only artists
    at its own number of steps.
-3. **How unknown** — `less obvious` (*beyond the obvious picks*, 200–1,999 listeners; `less_known` in the data: many of these artists are famous outside ListenBrainz, so the app never calls them "less known"), `niche` (*a small,
-   devoted following*, 50–199) or `hidden gems` (*barely discovered yet*, 20–49). The app
+3. **How unknown** — `less obvious` (*beyond the obvious picks*, 200–1,999 listeners; `less_known` in the data: many of these artists are famous outside ListenBrainz, so the app never calls them "less known"), `niche` (*loved
+   within their scene*, 50–199) or `hidden gems` (*still waiting to be found*, 20–49). The app
    describes tiers in words: our listener counts come from ListenBrainz users and would not
    match any streaming service.
 4. **Up to 8 artists, shared among your picks** — every artist you chose gets its share (3 + 3 + 2

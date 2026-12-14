@@ -80,8 +80,8 @@ TIER_LABELS = {
     # no listener counts: ours come from ListenBrainz users and would not match any
     # streaming service, so the tiers are described in words
     "less_known": ("Less obvious", "beyond the obvious picks"),
-    "niche": ("Niche", "a small, devoted following"),
-    "hidden_gems": ("Hidden gems", "barely discovered yet"),
+    "niche": ("Niche", "loved within their scene"),
+    "hidden_gems": ("Hidden gems", "still waiting to be found"),
 }
 MIN_SEEDS, MAX_SEEDS = 3, 5
 

@@ -193,10 +193,10 @@ def test_picks_with_no_artist_anywhere_get_their_own_reason():
 
 
 def test_a_tier_with_no_artist_says_so_under_the_option() -> None:
-    assert tier_caption("a small, devoted following", 0, "near") == "none this close to your picks"
-    assert tier_caption("a small, devoted following", 0, "far") == "none at this distance"
-    assert tier_caption("a small, devoted following", 3, "near") == "a small, devoted following"
-    assert tier_caption("barely discovered yet", None, "near") == "barely discovered yet"
+    assert tier_caption("loved within their scene", 0, "near") == "none this close to your picks"
+    assert tier_caption("loved within their scene", 0, "far") == "none at this distance"
+    assert tier_caption("loved within their scene", 3, "near") == "loved within their scene"
+    assert tier_caption("still waiting to be found", None, "near") == "still waiting to be found"
 
 
 def test_the_names_to_include_escape_html() -> None:
