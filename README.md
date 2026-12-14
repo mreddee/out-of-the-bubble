@@ -34,7 +34,7 @@ streaming service.
    their fans love: two steps) or `far` (a longer chain of fans: three steps). Distance is
    measured in shared audiences, not in sound or genre, and each distance shows only artists
    at its own number of steps.
-3. **How unknown** — `less known` (*known in their scene*, 200–2,999 listeners), `niche` (*a small,
+3. **How unknown** — `less known` (*below the big names*, 200–1,999 listeners), `niche` (*a small,
    devoted following*, 50–199) or `hidden gems` (*barely discovered yet*, 20–49). The app
    describes tiers in words: our listener counts come from ListenBrainz users and would not
    match any streaming service.
@@ -107,7 +107,7 @@ cases are handled explicitly:
    activity signals. These Parquet files are the **source of truth**: everything else is rebuilt
    from them.
 3. **Explore (BigQuery)** — 4 small derived tables and 9 SQL queries decide the rules: popularity
-   tiers at **20 / 50 / 200 / 3,000 listeners** (1,000 until December 2026: famous picks got almost nothing one step away), and a **bot rule** (1,384 users, 28% of listens).
+   tiers at **20 / 50 / 200 / 2,000 listeners** (1,000 until December 2026, when famous picks got almost nothing one step away; briefly 3,000, back to 2,000 once reverse links filled *near*), and a **bot rule** (1,384 users, 28% of listens).
 4. **Decisions → parameters** — thresholds become dbt `vars`, written in one place.
 5. **Databricks (medallion)** — landing (files in a Volume) → bronze (same data as Delta tables)
    → silver (clean data, bots flagged, same-project artist pairs) → gold (popularity tiers, the
@@ -210,7 +210,8 @@ suggestions include an artist the user really discovered in the following 3 mont
 | implicit ALS (rank 128, α = 1) | 0.302 | 0.170 | 0.083 |
 | **NPMI co-listening (used)** | **0.339** | **0.187** | **0.086** |
 
-One user in three gets a real future discovery among 8 `less known` suggestions. NPMI also builds
+With today's tiers (`less known` up to 1,999 listeners) NPMI scores 0.368 / 0.181 / 0.083 and the
+most-popular baseline 0.019 / 0.001 / 0.000. One user in three gets a real future discovery among 8 `less known` suggestions. NPMI also builds
 in ~1 minute instead of ~20 and is directly explainable ("listeners of X also play Y") — exactly
 what a bridge needs. ALS stays in the pipeline as the source of embeddings for diversification.
 Details: [`exploration/01_phase1_eda.ipynb`](exploration/01_phase1_eda.ipynb),
