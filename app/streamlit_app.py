@@ -623,7 +623,13 @@ def screen_results(data: ServingData) -> None:
         )
         try_buttons(data, "top", r["missing_alternatives"])
     stones = stepping_stones(r["items"], r["tier"], data.artists, exclude=r["seeds"])
-    if r["distance"] != "near" and r["items"]:
+    if r["distance"] == "near" and r["items"]:
+        st.markdown(
+            "<div class='oob-why'>Each artist shares fans directly with one of yours: "
+            "no step in between.</div>",
+            unsafe_allow_html=True,
+        )
+    elif r["items"]:
         where = "one step closer to your artists, so they show up under Near"
         if r["distance"] == "far":
             where = "closer to your artists, so they show up under Near or Sideways"
@@ -680,6 +686,7 @@ def screen_results(data: ServingData) -> None:
             "you already know.</div>",
             unsafe_allow_html=True,
         )
+        st.write("")  # the same gap as between the note and the first card above
         for a_id in stones:
             a = data.artists[a_id]
             with st.container(border=True):
