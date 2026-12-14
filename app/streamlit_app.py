@@ -79,7 +79,7 @@ DISTANCES = {
 TIER_LABELS = {
     # no listener counts: ours come from ListenBrainz users and would not match any
     # streaming service, so the tiers are described in words
-    "less_known": ("Less obvious", "beyond the obvious picks"),
+    "less_known": ("Less obvious", "beyond the usual picks"),
     "niche": ("Niche", "loved within their scene"),
     "hidden_gems": ("Hidden gems", "still waiting to be found"),
 }
