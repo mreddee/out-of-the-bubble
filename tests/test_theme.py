@@ -213,7 +213,7 @@ def test_the_note_above_the_cards_says_how_and_what_tier_on_two_lines():
     note = distance_note("sideways", "niche")
     assert note == (
         "<div class='oob-why'>Each one comes through an artist your fans love."
-        "<br>Niche: artists with a small, loyal crowd.</div>"
+        "<br>Niche: a small audience, mostly within their scene.</div>"
     )
     assert "Straight from your artists&#x27; fans.<br>Less obvious:" in distance_note(
         "near", "less_known"
