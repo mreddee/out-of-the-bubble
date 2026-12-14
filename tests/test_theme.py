@@ -215,7 +215,8 @@ def test_the_note_above_the_cards_says_how_and_what_tier_on_two_lines():
         "<div class='oob-why'>Each one comes through an artist your fans love."
         "<br>A small audience, mostly within their scene.</div>"
     )
-    assert "Straight from your artists&#x27; fans.<br>A solid audience" in distance_note(
-        "near", "less_known"
+    assert distance_note("near", "less_known").endswith(
+        "fans.<br>A real audience, just not the obvious picks. "
+        "To dig deeper, try Niche or Hidden gems.</div>"
     )
     assert "two artists in between.<br>A tiny audience" in distance_note("far", "hidden_gems")
