@@ -227,3 +227,11 @@ def test_on_phones_the_show_buttons_stay_taller_than_the_others():
     generic = phone.index(".stButton button, .stLinkButton a { min-height: 2.5rem;")
     show = phone.index(".st-key-go button, .st-key-nextbatch button { min-height: 3.25rem;")
     assert show > generic  # same specificity: the later rule wins
+
+
+def test_a_card_without_genre_or_country_has_no_meta_line():
+    links = {"Spotify": "https://s", "YouTube": "https://y"}
+    assert "oob-meta" not in artist_card(2, "Killen.", "", links)
+    assert "<div class='oob-meta'>Indie pop · IT</div>" in artist_card(
+        1, "X", "Indie pop · IT", links
+    )

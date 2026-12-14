@@ -502,7 +502,8 @@ def artist_card(
         "<div class='oob-card'><div class='oob-card-top'><div class='oob-card-id'>"
         f"{cover(0, name)}<div><div class='oob-title-row'>{number}"
         f"<span class='oob-name'>{escape(name)}</span></div>"
-        f"<div class='oob-meta'>{escape(meta)}</div></div></div>"
+        + (f"<div class='oob-meta'>{escape(meta)}</div>" if meta else "")
+        + "</div></div>"
         "<div class='oob-listen'>"
         f"<a class='oob-listen-btn' href='{escape(main_url)}' target='_blank' rel='noopener'>"
         f"<span class='oob-dot'></span>Listen on {escape(main_name)}</a>"

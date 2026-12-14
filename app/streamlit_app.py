@@ -179,9 +179,9 @@ def label(a: ArtistInfo) -> str:
 
 
 def meta_line(a: ArtistInfo) -> str:
+    # no genre nor country on MusicBrainz (10-25% of each tier): the line stays empty, since
+    # the tier caption made no sense out of screen 1 ("Killen. · beyond the usual picks")
     parts = [theme.genre_label(a.top_genre) if a.top_genre else None, a.country]
-    if not any(parts):  # no genre nor country on MusicBrainz: describe the tier instead
-        parts = [TIER_LABELS.get(a.tier, (None, None))[1]]
     # the card title keeps the MusicBrainz name; its Latin form leads the line below it
     return " · ".join(p for p in [a.latin_name, *parts] if p)
 
