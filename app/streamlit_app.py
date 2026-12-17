@@ -634,11 +634,17 @@ def screen_results(data: ServingData) -> None:
             show_more(data)
             st.rerun()
 
-    # after the cards, one note at most: when every page is out, "That's every artist" alone
-    # (with picks that gave nothing too, two notes offered the same Try buttons twice);
-    # otherwise the picks with no artist in a full list
+    # after the cards: the picks with no artist in a full list and, when every page is out,
+    # the end of the list. When both apply they make one note, and its buttons put first the
+    # answers that include the missing picks (the two notes offered the same buttons twice)
     end = r.get("exhausted") and not r.get("short")  # a short list already says so above
-    if not end and not r.get("short") and (r.get("missing") or r.get("shared")):
+    missing = not r.get("short") and bool(r.get("missing") or r.get("shared"))
+    whom = shown_name(data.artists[r["seeds"][0]]) if len(r["seeds"]) == 1 else "your picks"
+    if missing:
+        options = list(r["missing_alternatives"])
+        if end:
+            options += [a for a in r["alternatives"] if a not in options]
+        options = options[:2]
         st.markdown(
             theme.missing_note(
                 [shown_name(data.artists[sd]) for sd in r["contributors"]],
@@ -647,16 +653,16 @@ def screen_results(data: ServingData) -> None:
                 r["tier"],
                 bool(r["missing_alternatives"]),
                 [shown_name(data.artists[sd]) for sd in r.get("shared", [])],
+                ended=whom if end else None,
+                more=bool(options),
             ),
             unsafe_allow_html=True,
         )
-        try_buttons(data, "missing", r["missing_alternatives"])
-    if end:
+        try_buttons(data, "missing", options)
+    elif end:
         st.markdown(
             "<div class='oob-why'>That's every artist we can link to "
-            + escape(
-                shown_name(data.artists[r["seeds"][0]]) if len(r["seeds"]) == 1 else "your picks"
-            )
+            + escape(whom)
             + " for these answers."
             + (" Try another distance or tier for more:" if r["alternatives"] else "")
             + "</div>",

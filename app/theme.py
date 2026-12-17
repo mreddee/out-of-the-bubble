@@ -624,12 +624,18 @@ def missing_note(
     tier: str,
     offer: bool,
     shared: list[str] | None = None,
+    ended: str | None = None,
+    more: bool = False,
 ) -> str:
     """A full list that comes from only some of the picks says which ones gave nothing, e.g.
     "All from SOPHIE: no niche artist is one step from Charli xcx or Caroline Polachek."
     ``missing`` = picks with no artist at all; ``shared`` = picks whose artists all share
     more fans with another pick ("the niche artists two steps from Metallica share even more
-    fans with your other picks")."""
+    fans with your other picks").
+
+    ``ended`` (the picks, as named in "That's every artist we can link to …") joins the end
+    of the list in the same note, so the two never offer the same Try buttons twice; ``more``
+    = there are buttons, but none that includes the missing picks."""
     one, many = TIER_NOUNS[tier]
     steps = STEPS_AWAY[distance]
     others = contributors[0] if len(contributors) == 1 else "your other picks"
@@ -643,10 +649,15 @@ def missing_note(
         text = f"All from {contributors[0]}: {text}"
     else:
         text = text[0].upper() + text[1:]
+    if ended:
+        text = f"That's every artist we can link to {ended} for these answers. {text}"
     if offer:
         # names, not "it" / "them": "it" reads as an object for a band ("To include it") and is
         # ambiguous after the sentence on shared fans
-        text += f" To include {_both(missing + (shared or []))}, try:"
+        names = _both(missing + (shared or []))
+        text += f" To include {names} or find more, try:" if ended else f" To include {names}, try:"
+    elif ended and more:
+        text += " Try another distance or tier for more:"
     return f"<div class='oob-why'>{escape(text)}</div>"
 
 

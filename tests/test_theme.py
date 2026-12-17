@@ -235,3 +235,27 @@ def test_a_card_without_genre_or_country_has_no_meta_line():
     assert "<div class='oob-meta'>Indie pop · IT</div>" in artist_card(
         1, "X", "Indie pop · IT", links
     )
+
+
+def test_the_end_of_the_list_and_the_missing_picks_make_one_note():
+    note = missing_note(
+        ["Lucio Dalla", "Francesco De Gregori"],
+        ["Queen"],
+        "near",
+        "less_known",
+        True,
+        ended="your picks",
+    )
+    assert note == (
+        "<div class='oob-why'>That&#x27;s every artist we can link to your picks for these answers. "
+        "No less obvious artist is one step from Queen. To include Queen or find more, try:</div>"
+    )
+    alone = missing_note(["A", "B"], ["Queen"], "near", "less_known", True)
+    assert "That's every" not in alone and alone.endswith("To include Queen, try:</div>")
+    other = missing_note(
+        ["A", "B"], ["Queen"], "near", "less_known", False, ended="your picks", more=True
+    )
+    assert other.endswith(
+        "No less obvious artist is one step from Queen. "
+        "Try another distance or tier for more:</div>"
+    )
