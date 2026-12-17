@@ -136,6 +136,8 @@ p, li { line-height: 1.5; }
                             border-color: var(--oob-hairline); }
 .stButton button:disabled p { color: var(--oob-muted); }
 .st-key-go { width: 100% !important; }
+/* space between two notes with Try buttons at the end of the results */
+.oob-gap { height: 1.75rem; border-top: 1px solid var(--oob-rule); margin-top: 0.75rem; }
 .st-key-go button, .st-key-nextbatch button { width: 100%; padding: 0.9rem 1rem; }
 .st-key-go button p, .st-key-nextbatch button p { font-size: 1.05rem; }
 

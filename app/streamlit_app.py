@@ -633,21 +633,11 @@ def screen_results(data: ServingData) -> None:
         if st.button(label, key="nextbatch", use_container_width=True):
             show_more(data)
             st.rerun()
-    elif not r.get("short"):  # a short list already says so above the cards
-        st.markdown(
-            "<div class='oob-why'>That's every artist we can link to "
-            + escape(
-                shown_name(data.artists[r["seeds"][0]]) if len(r["seeds"]) == 1 else "your picks"
-            )
-            + " for these answers."
-            + (" Try another distance or tier for more:" if r["alternatives"] else "")
-            + "</div>",
-            unsafe_allow_html=True,
-        )
-        try_buttons(data, "end", r["alternatives"])
 
-    # a full list, but not from every pick: said after the cards
-    if not r.get("short") and (r.get("missing") or r.get("shared")):
+    # after the cards: first the picks with no artist in a full list, then (when every page
+    # is out) the end of the list; a gap keeps the two notes and their buttons apart
+    missing = not r.get("short") and bool(r.get("missing") or r.get("shared"))
+    if missing:
         st.markdown(
             theme.missing_note(
                 [shown_name(data.artists[sd]) for sd in r["contributors"]],
@@ -660,6 +650,19 @@ def screen_results(data: ServingData) -> None:
             unsafe_allow_html=True,
         )
         try_buttons(data, "missing", r["missing_alternatives"])
+    if r.get("exhausted") and not r.get("short"):  # a short list already says so above
+        st.markdown(
+            ("<div class='oob-gap'></div>" if missing else "")
+            + "<div class='oob-why'>That's every artist we can link to "
+            + escape(
+                shown_name(data.artists[r["seeds"][0]]) if len(r["seeds"]) == 1 else "your picks"
+            )
+            + " for these answers."
+            + (" Try another distance or tier for more:" if r["alternatives"] else "")
+            + "</div>",
+            unsafe_allow_html=True,
+        )
+        try_buttons(data, "end", r["alternatives"])
 
     st.markdown(
         "<div class='oob-footer'>Listening data: ListenBrainz (CC0). Artist data: MusicBrainz "
