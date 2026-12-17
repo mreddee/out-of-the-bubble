@@ -44,8 +44,16 @@ def _reload_changed_modules(record_only: bool = False) -> None:
     # before the imports, a module already loaded comes from an earlier run: reload it if its
     # file changed, or if it carries no mark (loaded by code older than this function)
     if not record_only and any(changed(m) for m in loaded):
-        for module in loaded:
-            importlib.reload(module)
+        try:
+            for module in loaded:
+                importlib.reload(module)
+        except ImportError:
+            # reload() refuses a module whose package is no longer in sys.modules (ImportError
+            # online after a deploy, 17/12/2026): forget them all, the imports below load the
+            # files afresh and the call after them marks the new modules
+            for name in (*APP_MODULES, "app.core", "app"):
+                sys.modules.pop(name, None)
+            loaded = []
     for module in loaded:
         module._oob_mtime = os.path.getmtime(module.__file__)
 
