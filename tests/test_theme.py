@@ -247,8 +247,9 @@ def test_the_end_of_the_list_and_the_missing_picks_make_one_note():
         ended="your picks",
     )
     assert note == (
-        "<div class='oob-why'>That&#x27;s every artist we can link to your picks for these answers. "
-        "No less obvious artist is one step from Queen. To include Queen or find more, try:</div>"
+        "<div class='oob-why'>That&#x27;s every artist we can link to your picks for these "
+        "answers. No less obvious artist is one step from Queen. To include Queen or find more, "
+        "try:</div>"
     )
     alone = missing_note(["A", "B"], ["Queen"], "near", "less_known", True)
     assert "That's every" not in alone and alone.endswith("To include Queen, try:</div>")
