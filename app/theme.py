@@ -342,13 +342,14 @@ p, li { line-height: 1.5; }
   .stButton button, .stLinkButton a { min-height: 2.5rem; padding: 0.35rem 0.6rem; }
   .stButton button p, .stLinkButton a p { font-size: 0.9rem; }
   /* the search placeholder keeps two examples, so the third is not cut at the edge: the
-     real one turns transparent and the short text is drawn over the empty field */
+     real one turns transparent and the short text is drawn over the empty field, a little
+     smaller (338px at 1.02rem, the field is 328px wide on a 360px phone) */
   .st-key-query input::placeholder { color: transparent; }
   .st-key-query [data-testid="stTextInputRootElement"] { position: relative; }
   .st-key-query:has(input:placeholder-shown) [data-testid="stTextInputRootElement"]::after {
-    content: "Search an artist, e.g. Bob Dylan, Fred again..";
+    content: "Search an artist, e.g. Bob Dylan, Neil Young";
     position: absolute; left: 0; top: 50%; transform: translateY(-50%);
-    color: var(--oob-muted); font-size: 1.02rem; white-space: nowrap; pointer-events: none;
+    color: var(--oob-muted); font-size: 0.95rem; white-space: nowrap; pointer-events: none;
   }
   /* the two "Show" buttons stay taller than the rest: they are the next step */
   .st-key-go button, .st-key-nextbatch button { min-height: 3.25rem; padding: 0.75rem 1rem; }

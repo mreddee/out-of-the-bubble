@@ -242,7 +242,7 @@ def screen_questions(data: ServingData) -> None:
     if len(seeds) < MAX_SEEDS:
         query = st.text_input(
             "Search an artist",
-            placeholder="Search an artist, e.g. Bob Dylan, Fred again.., Lucio Dalla",
+            placeholder="Search an artist, e.g. Bob Dylan, Neil Young, Lucio Dalla",
             key="query",
             label_visibility="collapsed",
         )

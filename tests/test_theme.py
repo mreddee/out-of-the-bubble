@@ -267,5 +267,5 @@ def test_the_end_of_the_list_and_the_missing_picks_make_one_note():
 def test_on_phones_the_search_placeholder_keeps_two_examples():
     phone = CSS[CSS.rindex("@media (max-width: 640px)") :]
     assert ".st-key-query input::placeholder { color: transparent; }" in phone
-    assert 'content: "Search an artist, e.g. Bob Dylan, Fred again..";' in phone
+    assert 'content: "Search an artist, e.g. Bob Dylan, Neil Young";' in phone
     assert ":has(input:placeholder-shown)" in phone  # gone as soon as the user types
