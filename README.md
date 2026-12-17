@@ -83,14 +83,15 @@ cases are handled explicitly:
   Radiohead or Massive Attack") and offers **Try Sideways · Hidden gems →**-style buttons for
   the next distance (`sideways` from `far`) or a better-known tier, only when they have a full
   list.
-- **Picks that gave nothing.** A full list can still come from only some of your picks. With
-  Charli xcx, Caroline Polachek and SOPHIE in *Near · Niche* all 8 come from SOPHIE, and the
-  app says why, with *Try* buttons only for the options that do include the other picks: "All
-  from SOPHIE: no niche artist is one step from Charli xcx; the niche artists one step from
-  Caroline Polachek share even more fans with SOPHIE." The second case is common: each
-  candidate belongs to the pick it shares the most fans with, so a pick can have neighbours and
-  still no slot (Metallica in *Sideways · Niche*: its 10 go to Slayer, Megadeth and Iron
-  Maiden). The app never says "nothing" when there is something.
+- **Every pick on the first page.** Each candidate belongs to the pick it shares the most fans
+  with, so a pick could have neighbours and still no slot (Metallica in *Sideways · Niche*: its
+  10 went to Slayer, Megadeth and Iron Maiden). Now a pick that owns nothing claims its own
+  strongest candidates, shown with its own trail, and in `near` a pick missing from a full page
+  borrows its reverse links: on 2,214 searches, picks left out although they had artists went
+  from 160 to 19 (a single artist shared by two picks, or artists closer to another pick).
+- **Picks that gave nothing.** When a pick has no artist at all at that distance and tier, the
+  app says so, with *Try* buttons only for the options that do include it: "No niche artist is
+  one step from Charli xcx."
 - **Stepping stones.** In `sideways` and `far` the artists in the middle of a trail are excluded
   on purpose: they are closer to your picks, so they belong to `near` (or `sideways`, for the
   second step of a `far` trail), where the app shows them anyway.

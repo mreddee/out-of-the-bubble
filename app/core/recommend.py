@@ -176,7 +176,15 @@ def recommend(
         args = (distance, tier, neighbors_of, artists, exclude, k, related)
         got = recommend(seeds, *args)
         if len(got) >= k:
-            return got
+            # a full page without some seed: that seed's reverse links only (the others keep
+            # their own neighbors), so it gets its share when it has any
+            absent = set(seeds) - {s.seed for s in got}
+            if not absent:
+                return got
+            widened = _with_reverse(absent, neighbors_of, reverse_of)
+            again = recommend(seeds, distance, tier, widened, artists, exclude, k, related)
+            still = set(seeds) - {s.seed for s in again}
+            return again if len(again) >= k and len(still) < len(absent) else got
         widened = _with_reverse(set(seeds), neighbors_of, reverse_of)
         return recommend(seeds, distance, tier, widened, artists, exclude, k, related)
     if reverse_of is not None:
@@ -192,9 +200,9 @@ def recommend(
     excluded = set(exclude) | set(seeds) | same_project
 
     levels = (HOPS[distance],)  # exactly this many hops: never topped up from further away
-    cache: dict[int, tuple[dict[int, float], dict[int, tuple]]] = {}
+    cache: dict[int, tuple[dict[int, float], dict[int, tuple], dict[int, dict[int, tuple]]]] = {}
 
-    def level(hops: int) -> tuple[dict[int, float], dict[int, tuple]]:
+    def level(hops: int) -> tuple[dict[int, float], dict[int, tuple], dict[int, dict[int, tuple]]]:
         if hops not in cache:
             cache[hops] = _candidates(
                 seeds,
@@ -212,13 +220,29 @@ def recommend(
     # with the most cohesive audience takes everything (Einaudi's neighbors outscore Morricone's
     # and Enya's). A candidate belongs to the seed of its strongest path. The extra slots go to
     # the seeds with the strongest candidates.
-    first, _ = level(levels[0])
-    owners = _owners(level(levels[0])[1])
+    first, best_first, per_seed = level(levels[0])
+    owners = _owners(best_first)
     strength = {
         sd: max((first[c] for c, o in owners.items() if o == sd), default=0.0) for sd in seeds
     }
     order = sorted(seeds, key=lambda sd: (-strength[sd], sd))
     quota = {sd: k // len(seeds) + (1 if i < k % len(seeds) else 0) for i, sd in enumerate(order)}
+    # A seed whose candidates all share more fans with another seed would own none and vanish
+    # from the page (Metallica in Sideways · Niche: its 10 went to Slayer, Megadeth and Iron
+    # Maiden). It claims its strongest ones, up to its quota, shown with its own path: every
+    # seed that reaches an artist at this distance and tier is on the first page.
+    claimed: set[int] = set()
+    for sd in order:
+        if any(o == sd for o in owners.values()):
+            continue
+        mine = sorted(
+            (c for c in per_seed.get(sd, {}) if c not in claimed),
+            key=lambda c: (-_product(per_seed[sd][c][1]), c),
+        )[: quota[sd]]
+        for c in mine:
+            best_first[c] = per_seed[sd][c]
+            owners[c] = sd
+            claimed.add(c)
 
     # (level, seed, suggestion) in pick order
     picks: list[tuple[int, int, Suggestion]] = []
@@ -227,7 +251,7 @@ def recommend(
         return {s.artist_id for _, _, s in picks}
 
     def take(hops: int, pool_owner: int | None, n: int) -> int:
-        scores, best = level(hops)
+        scores, best, _ = level(hops)
         owner = _owners(best)
         taken = chosen()
         taken_names = {artists[c].name.casefold() for c in taken}
@@ -314,8 +338,13 @@ def _candidates(
     excluded: set[int],
     same_project: Collection[int] = (),
     one_step_back: Collection[int] = (),
-) -> tuple[dict[int, float], dict[int, tuple[tuple[int, ...], tuple[float, ...]]]]:
-    """Scores and strongest path of the tier's artists exactly ``hops`` away (steps 1-4).
+) -> tuple[
+    dict[int, float],
+    dict[int, tuple[tuple[int, ...], tuple[float, ...]]],
+    dict[int, dict[int, tuple[tuple[int, ...], tuple[float, ...]]]],
+]:
+    """Scores and strongest path of the tier's artists exactly ``hops`` away (steps 1-4), and
+    each seed's own path to the ones it reaches (see the claims in ``recommend``).
     ``one_step_back`` = the seeds' reverse links, one step away like their own neighbors."""
     too_close = _closer_than(seeds, hops, neighbors_of) if hops > 1 else set(seeds)
     if hops > 1:
@@ -327,7 +356,9 @@ def _candidates(
     taken_names = {artists[x].name.casefold() for x in excluded if x in artists}
     scores: dict[int, float] = {}
     best_path: dict[int, tuple[tuple[int, ...], tuple[float, ...]]] = {}
+    per_seed: dict[int, dict[int, tuple[tuple[int, ...], tuple[float, ...]]]] = {}
     for seed in seeds:
+        own = per_seed.setdefault(seed, {})
         for node, (path, sims) in _paths_from(seed, hops, neighbors_of, blocked).items():
             info = artists.get(node)
             if (
@@ -342,9 +373,10 @@ def _candidates(
                 continue
             strength = _product(sims)
             scores[node] = scores.get(node, 0.0) + strength
+            own[node] = (path, sims)
             if node not in best_path or strength > _product(best_path[node][1]):
                 best_path[node] = (path, sims)
-    return scores, best_path
+    return scores, best_path, per_seed
 
 
 def _mmr(

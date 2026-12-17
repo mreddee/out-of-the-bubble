@@ -636,3 +636,40 @@ def test_sideways_and_far_never_repeat_an_artist_that_near_reaches_backwards() -
     near = recommend([0], "near", "niche", nb, artists, reverse_of=reverse_of)
     side = recommend([0], "sideways", "niche", nb, artists, reverse_of=reverse_of)
     assert 20 in ids(near) and 20 not in ids(side) and set(ids(side)) == {3, 4, 5}
+
+
+def test_a_seed_whose_artists_share_more_fans_with_another_still_gets_its_share() -> None:
+    # every neighbor of seed 1 is a stronger neighbor of seed 0: without claims seed 1 owned
+    # nothing and vanished from the page (Metallica with Slayer and Megadeth)
+    names = [(0, "mainstream"), (1, "mainstream")] + [(i, "niche") for i in range(10, 30)]
+    artists = {i: ArtistInfo(i, f"m{i}", f"A{i}", 100, t) for i, t in names}
+    graph = {0: {i: 0.9 for i in range(10, 30)}, 1: {i: 0.5 for i in range(10, 14)}}
+
+    def nbrs(ids):
+        return {i: graph.get(i, {}) for i in ids}
+
+    out = recommend([0, 1], "near", "niche", nbrs, artists, k=8)
+    by_seed = Counter(s.seed for s in out)
+    assert len(out) == 8 and by_seed == {0: 4, 1: 4}
+    # shown with seed 1's own path and similarity, not seed 0's
+    assert all(s.similarities == (0.5,) for s in out if s.seed == 1)
+    assert len({s.artist_id for s in out}) == 8
+
+
+def test_near_borrows_the_reverse_links_of_a_seed_missing_from_a_full_page() -> None:
+    # seed 0 fills the page with its own neighbors; seed 1 has none in the tier, but niche
+    # artists 30 and 31 list it among theirs: it gets its share from them
+    names = [(0, "mainstream"), (1, "mainstream")] + [(i, "niche") for i in range(10, 32)]
+    artists = {i: ArtistInfo(i, f"m{i}", f"A{i}", 100, t) for i, t in names}
+    graph = {0: {i: 0.9 for i in range(10, 30)}, 1: {}}
+    back = {1: {30: 0.4, 31: 0.3}}
+
+    def nbrs(ids):
+        return {i: graph.get(i, {}) for i in ids}
+
+    def reverse_of(ids):
+        return {a: back.get(a, {}) for a in ids}
+
+    out = recommend([0, 1], "near", "niche", nbrs, artists, k=8, reverse_of=reverse_of)
+    assert len(out) == 8 and {s.artist_id for s in out if s.seed == 1} == {30, 31}
+    assert all(s.seed == 0 for s in out if s.artist_id < 30)  # seed 0 keeps its own links
