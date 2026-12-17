@@ -649,8 +649,10 @@ def missing_note(
         text = f"All from {contributors[0]}: {text}"
     else:
         text = text[0].upper() + text[1:]
-    if ended:
-        text = f"That's every artist we can link to {ended} for these answers. {text}"
+    if ended:  # one sentence: what is missing first, then the end of the list
+        if text.endswith(".") and not text.endswith(".."):  # "..": a name ending the sentence
+            text = text[:-1]
+        text += f", and that's every artist we can link to {ended} for these answers."
     if offer:
         # names, not "it" / "them": "it" reads as an object for a band ("To include it") and is
         # ambiguous after the sentence on shared fans
